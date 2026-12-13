@@ -4,12 +4,25 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.core.exceptions import ConflictException, UnprocessableException
+from app.core.exceptions import (
+    ConflictException,
+    TooManyRequestsException,
+    UnprocessableException,
+)
 from app.models.ingestion_job import IngestionJob
+from app.models.ingestion_usage import IngestionUsage
 from app.models.knowledge_space import KnowledgeSpace
 from app.models.source import Source
 from app.schemas.sources import ProcessingEstimate, SourcePreviewResponse
 from app.services import ingestion_service
+
+
+@pytest.fixture(autouse=True)
+def no_daily_quota(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests answer each query in order; the quota's queries are tested in
+    test_quota_service.py and against Postgres in the integration tests."""
+    monkeypatch.setattr(ingestion_service.quota_service.settings, "DAILY_SOURCE_LIMIT", 0)
+    monkeypatch.setattr(ingestion_service.quota_service.settings, "DAILY_AUDIO_MINUTES_LIMIT", 0)
 
 
 class Result:
@@ -141,6 +154,9 @@ async def test_create_source_enqueues_worker_job(monkeypatch: pytest.MonkeyPatch
     assert job.error_code is None
     assert job.error_message is None
     assert redis.closed is True
+    # The quota row is written in the same transaction as the source.
+    [usage] = [value for value in db.added if isinstance(value, IngestionUsage)]
+    assert (usage.user_id, usage.source_id, usage.audio_seconds) == (user_id, source.id, 60)
 
 
 @pytest.mark.asyncio
@@ -280,6 +296,35 @@ async def test_create_source_commits_queued_job_before_enqueueing(
     assert seen_at_enqueue == [["QUEUED"]]
     assert job.status == "QUEUED"
     assert job.worker_task_id == "arq-job-1"
+
+
+@pytest.mark.asyncio
+async def test_create_checks_the_daily_quota_before_saving_anything(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    user_id = uuid.uuid4()
+    space = owned_space(user_id)
+    db = FakeDB(space, None)
+    checked = []
+
+    async def fake_preview(*args):
+        return preview()
+
+    async def over_quota(db_arg, user_arg, duration_sec):
+        checked.append((user_arg, duration_sec))
+        raise TooManyRequestsException("You have added 10 sources in the last 24 hours.")
+
+    monkeypatch.setattr(ingestion_service, "preview_source", fake_preview)
+    monkeypatch.setattr(ingestion_service.quota_service, "check_ingestion_quota", over_quota)
+
+    with pytest.raises(TooManyRequestsException):
+        await ingestion_service.create_source_and_enqueue(
+            db, user_id, "https://example.com/audio.mp3", space.id
+        )
+
+    assert checked == [(user_id, 60)]
+    assert db.added == []
+    assert db.commits == 0
 
 
 @pytest.mark.asyncio

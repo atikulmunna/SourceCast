@@ -145,6 +145,11 @@ class Settings(BaseSettings):
     # Longest source accepted, checked at preview and create and again in the
     # worker once the real length is known. 0 means no limit.
     MAX_SOURCE_DURATION_MINUTES: int = 180
+    # Per user, over the last 24 hours, counted from ingestion_usage (kept when a
+    # source is deleted). 0 turns a limit off. 360 minutes is two sources of the
+    # longest allowed length.
+    DAILY_SOURCE_LIMIT: int = 10
+    DAILY_AUDIO_MINUTES_LIMIT: int = 360
 
     @property
     def chat_allowed_models(self) -> list[str]:

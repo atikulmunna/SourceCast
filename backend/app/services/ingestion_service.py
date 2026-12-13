@@ -28,6 +28,7 @@ from app.models.ingestion_job import IngestionJob
 from app.models.knowledge_space import KnowledgeSpace
 from app.models.source import Source
 from app.models.source_space import SourceSpace
+from app.services import quota_service
 from app.services.source_preview_service import preview_source
 
 logger = logging.getLogger(__name__)
@@ -90,6 +91,11 @@ async def create_source_and_enqueue(
 
         await _delete_orphan_source(db, existing_source)
 
+    # ── Daily quota ───────────────────────────────────────────────────────────
+    # After the duplicate guard, so re-adding a source the user already has
+    # gets that answer rather than a quota message.
+    await quota_service.check_ingestion_quota(db, user_id, preview.duration_sec)
+
     # ── Create Source ─────────────────────────────────────────────────────────
     source = Source(
         user_id=user_id,
@@ -107,6 +113,7 @@ async def create_source_and_enqueue(
     )
     db.add(source)
     await db.flush()  # get source.id without committing
+    quota_service.record_ingestion(db, user_id, source.id, preview.duration_sec)
 
     # ── Create SourceSpace join ────────────────────────────────────────────────
     source_space = SourceSpace(

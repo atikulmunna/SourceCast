@@ -34,6 +34,7 @@ Use this checklist before setting `ENVIRONMENT=production`.
 | `TRANSCRIPTION_CHUNK_MINUTES` | Audio chunk length for transcription. Default `10`. |
 | `TRANSCRIPTION_TIMEOUT_SECONDS` | Timeout per audio chunk. Default `120`. |
 | `MAX_SOURCE_DURATION_MINUTES` | Longest source accepted. Default `180`; `0` means no limit. Checked at preview and create, and again in the worker once the real length is known (YouTube caption timestamps, or ffprobe right after download), before any transcription. |
+| `DAILY_SOURCE_LIMIT`, `DAILY_AUDIO_MINUTES_LIMIT` | Per user over the last 24 hours. Defaults `10` sources and `360` minutes; `0` turns a limit off. Counted from `ingestion_usage`, which keeps a row when a source is deleted. Over the limit, adding a source gets a 429 that says when the user can add more. A source whose length is unknown when added counts once the worker measures it. |
 | `YOUTUBE_TRANSCRIPT_LANGUAGES` | Comma-separated YouTube caption language preference order. Defaults to `en,en-US,en-GB`. |
 | `YTDLP_COOKIES_FILE` | Optional path to a Netscape-format YouTube cookies file mounted into the backend container. |
 | `YTDLP_PROXY_URL` | Optional proxy URL for yt-dlp metadata/audio requests. |

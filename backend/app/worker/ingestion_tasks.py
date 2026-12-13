@@ -36,6 +36,7 @@ from app.services import (
     chunking_service,
     embedding_service,
     qdrant_service,
+    quota_service,
     source_limits,
     source_vectors,
     transcription_service,
@@ -283,6 +284,8 @@ async def _transcribe_audio(run: _Run, language: str | None) -> list[TranscriptS
     if duration is not None:
         source_limits.check_duration(duration)
         run.source.duration_sec = round(duration)
+        # The quota then counts the measured length, not the preview's guess.
+        await quota_service.set_audio_seconds(run.db, run.source.id, round(duration))
     chunks = await _with_heartbeat(
         run,
         audio_prep_service.prepare_audio(run.audio_path, settings.TRANSCRIPTION_CHUNK_MINUTES),

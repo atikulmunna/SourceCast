@@ -631,6 +631,12 @@ async def test_ingestion_worker_records_the_probed_length_of_audio_within_the_li
         )
     ]
     stub_transcription(monkeypatch, segments, probed_duration=1234.4)
+    measured = []
+    monkeypatch.setattr(
+        ingestion_tasks.quota_service,
+        "set_audio_seconds",
+        lambda db_arg, source_id, seconds: record_async(measured, (source_id, seconds), None),
+    )
 
     from app.services import embedding_service, qdrant_service
 
@@ -642,6 +648,8 @@ async def test_ingestion_worker_records_the_probed_length_of_audio_within_the_li
 
     assert job.status == "COMPLETED"
     assert source.duration_sec == 1234
+    # The quota counts the measured length from now on.
+    assert measured == [(source.id, 1234)]
 
 
 @pytest.mark.asyncio

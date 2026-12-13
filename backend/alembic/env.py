@@ -17,6 +17,7 @@ import app.models.chat_message  # noqa: F401, E402
 import app.models.chat_session  # noqa: F401, E402
 import app.models.evidence_item  # noqa: F401, E402
 import app.models.ingestion_job  # noqa: F401, E402
+import app.models.ingestion_usage  # noqa: F401, E402
 import app.models.knowledge_space  # noqa: F401, E402
 import app.models.refresh_token  # noqa: F401, E402
 import app.models.source  # noqa: F401, E402

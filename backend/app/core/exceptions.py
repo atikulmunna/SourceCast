@@ -35,3 +35,11 @@ class UnprocessableException(HTTPException):
 class UpstreamServiceException(HTTPException):
     def __init__(self, detail: str = "Upstream service unavailable"):
         super().__init__(status_code=status.HTTP_502_BAD_GATEWAY, detail=detail)
+
+
+class TooManyRequestsException(HTTPException):
+    def __init__(self, detail: str = "Too many requests", retry_after_seconds: int | None = None):
+        headers = {"Retry-After": str(retry_after_seconds)} if retry_after_seconds else None
+        super().__init__(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=detail, headers=headers
+        )
