@@ -13,6 +13,7 @@ from app.schemas.chat import (
     ChatSessionOut,
     ChatTurnRequest,
 )
+from app.services import spend_tracker
 from app.services.chat_service import ChatService
 from app.services.streamed_chat_service import StreamedChatService
 
@@ -71,7 +72,9 @@ async def ask_session(
 ) -> StreamingResponse:
     async def event_generator():
         yield _sse("chat.started", {"event": "chat.started", "session_id": str(session_id)})
-        turn = await StreamedChatService(db).answer(current_user.id, session_id, data)
+        # Inside the stream, which runs after this route function has returned.
+        with spend_tracker.track(f"chat user={current_user.id} session={session_id}"):
+            turn = await StreamedChatService(db).answer(current_user.id, session_id, data)
         yield _sse(
             "chat.delta",
             {

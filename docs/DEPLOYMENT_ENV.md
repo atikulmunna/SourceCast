@@ -120,6 +120,28 @@ includes it.
 above the cap. If no allowed model fits, a question fails with "no allowed model
 is available".
 
+### Spend per job and per question
+
+Each OpenRouter call logs its model and cost. Each ingestion job, question,
+chat question and comparison also logs one total when it ends:
+
+```text
+spend job=<job id> source=<source id> calls=7 cost=$0.012345 unpriced=0 by_operation={'embeddings': 0.000045, 'transcription': 0.0123}
+```
+
+`unpriced` counts calls OpenRouter reported no cost for, including errors
+returned inside a 200 response, which may still be billed. If the key's billed
+spend in the OpenRouter dashboard is higher than these totals, those calls are
+the first place to look. To total a day on the server:
+
+```sh
+docker compose logs --since 24h backend worker | grep -o 'cost=\$[0-9.]*' | cut -d'$' -f2 | paste -sd+ - | bc
+```
+
+That sums the per-call lines; use `grep 'spend '` for the per-job and
+per-question totals. Set a credit limit on the key in the OpenRouter dashboard
+as the hard stop.
+
 ### Changing the embedding model
 
 The Qdrant collection is named after the embedding model and its dimensions, for

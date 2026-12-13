@@ -20,6 +20,7 @@ import httpx
 
 from app.core.config import settings
 from app.core.exceptions import UpstreamServiceException
+from app.services import spend_tracker
 
 logger = logging.getLogger(__name__)
 
@@ -136,6 +137,9 @@ class OpenRouterClient:
             # A 200 can still carry an error when the model fails mid-answer.
             code = _int(error.get("code")) if error else None
             effective_status = status if status >= 400 else (code or status)
+            if error and status < 400:
+                # OpenRouter may bill an attempt that failed mid-answer, without a price.
+                spend_tracker.record(operation, None)
 
             if (status >= 400 or error) and effective_status in RETRYABLE_STATUSES and retries_left:
                 await self._wait(
@@ -158,6 +162,7 @@ class OpenRouterClient:
                 model=body.get("model") if isinstance(body.get("model"), str) else None,
                 cost=_cost(body),
             )
+            spend_tracker.record(operation, result.cost)
             logger.info(
                 "openrouter %s model=%s cost=%s attempts=%d latency_ms=%d",
                 operation,

@@ -39,6 +39,7 @@ from app.services import (
     quota_service,
     source_limits,
     source_vectors,
+    spend_tracker,
     transcription_service,
     url_guard,
     youtube_caption_service,
@@ -549,7 +550,9 @@ async def ingest_source(
 
         run = _Run(db=db, job=job, source=source, user_id=uuid.UUID(user_id))
         try:
-            await _run_pipeline(run, uses_captions=uses_captions)
+            # Transcription and embeddings for this run, logged as one total.
+            with spend_tracker.track(f"job={job_id} source={source_id}"):
+                await _run_pipeline(run, uses_captions=uses_captions)
         except Exception as exc:
             logger.exception("Ingestion failed for job %s: %s", job_id, exc)
 

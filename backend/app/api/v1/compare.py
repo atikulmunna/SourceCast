@@ -8,6 +8,7 @@ from app.api.rate_limit import CompareLimit
 from app.core.exceptions import ForbiddenException
 from app.models.source import Source
 from app.schemas.comparison import ComparisonRequest, ComparisonResponse
+from app.services import spend_tracker
 from app.services.citation_service import add_navigation_urls
 from app.services.comparison_service import ComparisonService, ComparisonSource
 
@@ -34,14 +35,15 @@ async def compare_sources(
     if len(owned_sources) != len(unique_source_ids):
         raise ForbiddenException("One or more sources are not accessible")
 
-    response = await ComparisonService(user_id=current_user.id).compare(
-        topic=data.topic,
-        sources=[
-            ComparisonSource(source_id, owned_sources[source_id].title)
-            for source_id in unique_source_ids
-        ],
-        limit_per_source=data.limit_per_source,
-    )
+    with spend_tracker.track(f"compare user={current_user.id}"):
+        response = await ComparisonService(user_id=current_user.id).compare(
+            topic=data.topic,
+            sources=[
+                ComparisonSource(source_id, owned_sources[source_id].title)
+                for source_id in unique_source_ids
+            ],
+            limit_per_source=data.limit_per_source,
+        )
     evidence = [item for source in response.sources for item in source.evidence]
     await add_navigation_urls(db, current_user.id, evidence)
     return response

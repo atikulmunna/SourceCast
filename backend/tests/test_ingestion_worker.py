@@ -708,3 +708,26 @@ async def test_ingestion_worker_refuses_a_source_whose_host_now_resolves_interna
     assert job.error_code == "URL_NOT_ALLOWED"
     assert source.status == "FAILED"
 
+
+@pytest.mark.asyncio
+async def test_ingestion_worker_logs_the_jobs_openrouter_spend_as_one_total(
+    monkeypatch: pytest.MonkeyPatch, caplog
+) -> None:
+    import logging
+
+    caplog.set_level(logging.INFO, logger="app.services.spend_tracker")
+    source, job = source_and_job()
+    db = FakeDB(job, source, uuid.uuid4())
+    monkeypatch.setattr(ingestion_tasks, "AsyncSessionLocal", lambda: db)
+
+    async def pipeline(run, *, uses_captions):
+        ingestion_tasks.spend_tracker.record("transcription", 0.012)
+        ingestion_tasks.spend_tracker.record("embeddings", 0.0001)
+
+    monkeypatch.setattr(ingestion_tasks, "_run_pipeline", pipeline)
+
+    await ingestion_tasks.ingest_source({}, str(job.id), str(source.id), str(source.user_id))
+
+    [line] = [r.getMessage() for r in caplog.records if r.name == "app.services.spend_tracker"]
+    assert line.startswith(f"spend job={job.id} source={source.id} calls=2 cost=$0.012100 unpriced=0")
+
