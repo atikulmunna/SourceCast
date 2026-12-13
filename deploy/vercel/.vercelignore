@@ -1,0 +1,6 @@
+# Upload only the page itself. Anything else in this folder (such as a
+# .env.local that `vercel link` writes) would be served publicly.
+/*
+!index.html
+!favicon.ico
+!vercel.json

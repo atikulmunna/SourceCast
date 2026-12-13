@@ -1,7 +1,7 @@
 # SourceCast
 
 <p align="center">
-  <a href="docs/DEMO_ACCESS_REQUEST.md">
+  <a href="https://source-cast.vercel.app">
     <img alt="Request SourceCast demo access" src="https://img.shields.io/badge/Request%20Demo%20Access-SourceCast-007AFF?style=for-the-badge">
   </a>
   <a href="docs/DEMO_RUNBOOK.md">
@@ -45,14 +45,16 @@ not use an Elastic IP, so raw `sslip.io` demo links may change after the server
 is stopped and restarted.
 
 <p>
-  <a href="docs/DEMO_ACCESS_REQUEST.md">
-    <img alt="Request demo access" src="https://img.shields.io/badge/Request%20Current%20Demo%20Link-Contact%20Author-007AFF?style=for-the-badge">
+  <a href="https://source-cast.vercel.app">
+    <img alt="Request demo access" src="https://img.shields.io/badge/Request%20Current%20Demo%20Link-source--cast.vercel.app-007AFF?style=for-the-badge">
   </a>
 </p>
 
 If an old demo link does not load, the server is likely stopped or AWS has
-assigned a new public IP. Contact the author for the current link and demo
-credentials.
+assigned a new public IP. Request access at
+[source-cast.vercel.app](https://source-cast.vercel.app) for the current link
+and demo credentials. That page is static (`deploy/vercel`), so it stays up
+while the server is stopped.
 
 Recommended demo sources:
 

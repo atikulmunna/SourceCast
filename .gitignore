@@ -65,3 +65,6 @@ desktop.ini
 # Eval: third-party transcript fixtures and run results stay local
 backend/evals/fixtures/
 backend/evals/results/
+
+# Vercel project link (deploy/vercel)
+.vercel
