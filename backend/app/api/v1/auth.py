@@ -13,8 +13,11 @@ REFRESH_COOKIE_NAME = "sourcecast_refresh"
 COOKIE_PATH = "/api/v1/auth"
 
 
-def _refresh_cookie_samesite() -> str:
-    return "none" if settings.ENVIRONMENT == "production" else "lax"
+# The frontend and the API share one origin behind Caddy, so the refresh cookie
+# never travels cross-site. Lax keeps requests started by other sites from
+# carrying it. (It was "none" while the frontend ran on Vercel and the API on
+# Render, two different sites.)
+REFRESH_COOKIE_SAMESITE = "lax"
 
 
 def _set_refresh_cookie(response: Response, raw_token: str) -> None:
@@ -23,7 +26,7 @@ def _set_refresh_cookie(response: Response, raw_token: str) -> None:
         value=raw_token,
         httponly=True,
         secure=settings.ENVIRONMENT == "production",
-        samesite=_refresh_cookie_samesite(),
+        samesite=REFRESH_COOKIE_SAMESITE,
         max_age=settings.REFRESH_TOKEN_EXPIRES_DAYS * 86400,
         path=COOKIE_PATH,
     )
@@ -34,7 +37,7 @@ def _clear_refresh_cookie(response: Response) -> None:
         key=REFRESH_COOKIE_NAME,
         path=COOKIE_PATH,
         secure=settings.ENVIRONMENT == "production",
-        samesite=_refresh_cookie_samesite(),
+        samesite=REFRESH_COOKIE_SAMESITE,
     )
 
 
