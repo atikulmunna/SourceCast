@@ -5,7 +5,8 @@
 		reverse_proxy backend:8000
 	}
 
-	handle /health {
+	# /health (liveness) and /health/ready (Postgres, Redis and Qdrant answer).
+	handle /health* {
 		reverse_proxy backend:8000
 	}
 

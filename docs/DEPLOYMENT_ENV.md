@@ -138,6 +138,26 @@ off. It needs these repository secrets: `QDRANT_URL`, `QDRANT_API_KEY`,
 `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_READONLY_TOKEN`. Neon needs no
 keepalive.
 
+## Health Checks and Stuck Jobs
+
+`/health` only says the API process is up. The container healthcheck polls it
+every 30 seconds, so it checks nothing else: polling the managed services that
+often would keep the Neon compute awake and spend Upstash requests.
+
+`/health/ready` also checks that Postgres, Redis and Qdrant answer, and returns
+503 naming the one that does not (`"qdrant": "unavailable"`); the reason is in
+the backend log. Results are cached for 30 seconds. Check it after a start or
+deploy, for example when the free Qdrant cluster may have been suspended:
+
+```sh
+curl https://<host>/health/ready
+```
+
+A job whose worker stops heartbeating for `JOB_STALE_TIMEOUT_SECONDS` (default
+120) is marked `STALE` and its source `FAILED`, so the user can retry it. The
+worker checks for these at startup and every 10 minutes, so a job interrupted
+by an EC2 stop is released on the next start even if nobody is watching it.
+
 ## YouTube Sources
 
 SourceCast tries YouTube captions before downloading audio. When captions are

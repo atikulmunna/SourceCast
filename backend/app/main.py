@@ -1,11 +1,13 @@
 from contextlib import asynccontextmanager
 from typing import AsyncGenerator
 
-from fastapi import FastAPI
+from fastapi import FastAPI, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app.api.v1 import auth, briefs, chat, compare, insights, jobs, qa, sources, spaces
 from app.core.config import settings
+from app.services import health_service
 from app.services.openrouter_client import close_openrouter_client
 
 
@@ -49,7 +51,18 @@ def create_app() -> FastAPI:
 
     @app.get("/health", tags=["health"])
     async def health_check() -> dict[str, str]:
+        """Liveness: the API process is up. Checks nothing else, so it stays cheap."""
         return {"status": "ok", "version": "0.1.0"}
+
+    @app.get("/health/ready", tags=["health"])
+    async def readiness_check() -> JSONResponse:
+        """Readiness: Postgres, Redis and Qdrant all answer. 503 if any does not."""
+        checks = await health_service.check_dependencies()
+        ready = all(result == "ok" for result in checks.values())
+        return JSONResponse(
+            status_code=status.HTTP_200_OK if ready else status.HTTP_503_SERVICE_UNAVAILABLE,
+            content={"status": "ok" if ready else "unavailable", "checks": checks},
+        )
 
     return app
 
