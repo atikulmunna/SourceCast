@@ -35,6 +35,8 @@ Use this checklist before setting `ENVIRONMENT=production`.
 | `TRANSCRIPTION_TIMEOUT_SECONDS` | Timeout per audio chunk. Default `120`. |
 | `MAX_SOURCE_DURATION_MINUTES` | Longest source accepted. Default `180`; `0` means no limit. Checked at preview and create, and again in the worker once the real length is known (YouTube caption timestamps, or ffprobe right after download), before any transcription. |
 | `DAILY_SOURCE_LIMIT`, `DAILY_AUDIO_MINUTES_LIMIT` | Per user over the last 24 hours. Defaults `10` sources and `360` minutes; `0` turns a limit off. Counted from `ingestion_usage`, which keeps a row when a source is deleted. Over the limit, adding a source gets a 429 that says when the user can add more. A source whose length is unknown when added counts once the worker measures it. |
+| `LOGIN_ATTEMPTS_PER_IP_15_MIN`, `LOGIN_ATTEMPTS_PER_EMAIL_15_MIN` | Sign-in (and sign-up, per IP) attempts per 15 minutes. Defaults `20` and `10`; `0` turns one off. |
+| `ASKS_PER_USER_PER_HOUR`, `COMPARISONS_PER_USER_PER_HOUR`, `BRIEFS_PER_USER_PER_HOUR` | Per user per hour. Defaults `60`, `30`, `30`; asks cover the Q&A endpoint and chat questions. Over a limit the API returns 429 with `Retry-After`. Counted in memory by the single API process, so they reset on restart; the client IP comes from Caddy's `X-Forwarded-For`, which uvicorn trusts because only Caddy can reach the backend. |
 | `YOUTUBE_TRANSCRIPT_LANGUAGES` | Comma-separated YouTube caption language preference order. Defaults to `en,en-US,en-GB`. |
 | `YTDLP_COOKIES_FILE` | Optional path to a Netscape-format YouTube cookies file mounted into the backend container. |
 | `YTDLP_PROXY_URL` | Optional proxy URL for yt-dlp metadata/audio requests. |

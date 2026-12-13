@@ -150,6 +150,14 @@ class Settings(BaseSettings):
     # longest allowed length.
     DAILY_SOURCE_LIMIT: int = 10
     DAILY_AUDIO_MINUTES_LIMIT: int = 360
+    # Rate limits, counted in memory by the single API process; 0 turns one off.
+    # Sign-in and sign-up per client IP, and sign-in per email, per 15 minutes.
+    LOGIN_ATTEMPTS_PER_IP_15_MIN: int = 20
+    LOGIN_ATTEMPTS_PER_EMAIL_15_MIN: int = 10
+    # Per user per hour. Asks cover the Q&A endpoint and chat questions.
+    ASKS_PER_USER_PER_HOUR: int = 60
+    COMPARISONS_PER_USER_PER_HOUR: int = 30
+    BRIEFS_PER_USER_PER_HOUR: int = 30
 
     @property
     def chat_allowed_models(self) -> list[str]:

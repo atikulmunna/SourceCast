@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Cookie, Request, Response, status
 
 from app.api.deps import CurrentUser, DBDep
+from app.api.rate_limit import check_auth_attempt
 from app.core.config import settings
 from app.core.exceptions import ForbiddenException
 from app.schemas.auth import AuthResponse, LoginRequest, RegisterRequest, TokenResponse, UserOut
@@ -38,8 +39,9 @@ def _clear_refresh_cookie(response: Response) -> None:
 
 
 @router.post("/register", response_model=UserOut, status_code=status.HTTP_201_CREATED)
-async def register(data: RegisterRequest, db: DBDep) -> UserOut:
+async def register(data: RegisterRequest, request: Request, db: DBDep) -> UserOut:
     """Register a new user account."""
+    check_auth_attempt(request)
     if not settings.PUBLIC_SIGNUP_ENABLED:
         raise ForbiddenException(
             "SourceCast is currently invite-only. Ask the author for demo credentials."
@@ -57,6 +59,7 @@ async def login(
     db: DBDep,
 ) -> AuthResponse:
     """Login and receive an access token. Refresh token is set as HttpOnly cookie."""
+    check_auth_attempt(request, data.email)
     service = AuthService(db)
     access_token, raw_refresh, user = await service.login(data.email, data.password, request)
     _set_refresh_cookie(response, raw_refresh)

@@ -4,6 +4,7 @@ from fastapi import APIRouter, status
 from fastapi.responses import Response
 
 from app.api.deps import CurrentUser, DBDep
+from app.api.rate_limit import BriefLimit
 from app.schemas.briefs import ResearchBriefCreate, ResearchBriefOut
 from app.services.brief_service import BriefService
 
@@ -15,7 +16,12 @@ async def list_briefs(space_id: uuid.UUID, current_user: CurrentUser, db: DBDep)
     return await BriefService(db).list_briefs(current_user.id, space_id)
 
 
-@router.post("", response_model=ResearchBriefOut, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=ResearchBriefOut,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[BriefLimit],
+)
 async def create_brief(data: ResearchBriefCreate, current_user: CurrentUser, db: DBDep):
     return await BriefService(db).create_brief(current_user.id, data)
 

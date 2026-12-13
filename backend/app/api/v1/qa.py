@@ -6,6 +6,7 @@ from fastapi import APIRouter
 from sqlalchemy import select
 
 from app.api.deps import CurrentUser, DBDep
+from app.api.rate_limit import AskLimit
 from app.core.exceptions import ForbiddenException, NotFoundException
 from app.models.knowledge_space import KnowledgeSpace
 from app.models.source import Source
@@ -40,7 +41,7 @@ async def _assert_source_owners(
         raise ForbiddenException("One or more sources are not accessible")
 
 
-@router.post("/ask", response_model=AskQuestionResponse)
+@router.post("/ask", response_model=AskQuestionResponse, dependencies=[AskLimit])
 async def ask_question(
     data: AskQuestionRequest,
     current_user: CurrentUser,

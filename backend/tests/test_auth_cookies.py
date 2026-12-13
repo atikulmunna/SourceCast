@@ -1,3 +1,5 @@
+from types import SimpleNamespace
+
 from fastapi import Response
 import pytest
 
@@ -40,6 +42,7 @@ async def test_register_rejects_when_public_signup_disabled(monkeypatch) -> None
     with pytest.raises(ForbiddenException) as exc_info:
         await auth.register(
             RegisterRequest(email="researcher@example.com", password="research123"),
+            request=SimpleNamespace(client=SimpleNamespace(host="203.0.113.7")),
             db=None,
         )
 

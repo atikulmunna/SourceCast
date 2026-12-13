@@ -5,6 +5,7 @@ from fastapi import APIRouter, status
 from fastapi.responses import StreamingResponse
 
 from app.api.deps import CurrentUser, DBDep
+from app.api.rate_limit import AskLimit
 from app.schemas.chat import (
     ChatMessageCreate,
     ChatMessageOut,
@@ -61,7 +62,7 @@ def _sse(event: str, data: dict) -> str:
     return f"event: {event}\ndata: {json.dumps(data, default=str)}\n\n"
 
 
-@router.post("/sessions/{session_id}/ask")
+@router.post("/sessions/{session_id}/ask", dependencies=[AskLimit])
 async def ask_session(
     session_id: uuid.UUID,
     data: ChatTurnRequest,

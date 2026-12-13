@@ -4,6 +4,7 @@ from fastapi import APIRouter
 from sqlalchemy import select
 
 from app.api.deps import CurrentUser, DBDep
+from app.api.rate_limit import CompareLimit
 from app.core.exceptions import ForbiddenException
 from app.models.source import Source
 from app.schemas.comparison import ComparisonRequest, ComparisonResponse
@@ -13,7 +14,7 @@ from app.services.comparison_service import ComparisonService, ComparisonSource
 router = APIRouter(prefix="/compare", tags=["compare"])
 
 
-@router.post("", response_model=ComparisonResponse)
+@router.post("", response_model=ComparisonResponse, dependencies=[CompareLimit])
 async def compare_sources(
     data: ComparisonRequest,
     current_user: CurrentUser,
