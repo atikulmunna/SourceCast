@@ -120,6 +120,46 @@ async def test_login_rejects_invalid_password(monkeypatch: pytest.MonkeyPatch) -
 
 
 @pytest.mark.asyncio
+async def test_login_with_an_unknown_email_still_checks_a_password_hash(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Skipping bcrypt for an unknown email answers in milliseconds instead of
+    about 250 ms, which tells an attacker the account does not exist."""
+    checked = []
+
+    def verify(plain, hashed):
+        checked.append((plain, hashed))
+        return True  # even a "match" must not sign anyone in
+
+    monkeypatch.setattr(auth_service, "verify_password", verify)
+
+    with pytest.raises(CredentialsException) as raised:
+        await AuthService(FakeDB(None)).login("nobody@example.com", "guess12345")
+
+    assert raised.value.detail == "Invalid email or password"
+    assert checked == [("guess12345", auth_service.dummy_password_hash())]
+    # A real bcrypt hash at the same cost as real users' hashes.
+    assert checked[0][1].startswith("$2b$12$")
+
+
+def test_the_unknown_email_check_takes_as_long_as_a_wrong_password() -> None:
+    from app.core.security import hash_password, verify_password
+
+    real_hash = hash_password("the-real-password")
+    dummy_hash = auth_service.dummy_password_hash()
+
+    def timed(hashed: str) -> float:
+        started = time.perf_counter()
+        verify_password("guess12345", hashed)
+        return time.perf_counter() - started
+
+    wrong_password = min(timed(real_hash) for _ in range(3))
+    unknown_email = min(timed(dummy_hash) for _ in range(3))
+
+    assert unknown_email == pytest.approx(wrong_password, rel=0.5)
+
+
+@pytest.mark.asyncio
 async def test_login_rejects_disabled_user(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(auth_service, "verify_password", lambda plain, hashed: True)
 

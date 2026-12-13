@@ -1,4 +1,6 @@
 import asyncio
+import functools
+import secrets
 import uuid
 from datetime import datetime, timezone
 
@@ -22,6 +24,17 @@ from app.core.security import (
 from app.models.refresh_token import RefreshToken
 from app.models.user import User
 from app.schemas.auth import RegisterRequest, UserOut
+
+
+@functools.cache
+def dummy_password_hash() -> str:
+    """A bcrypt hash of a random password, made like real users' hashes.
+
+    Sign-in checks it when no account has the email, so an unknown email takes
+    as long as a wrong password and the timing does not reveal which accounts
+    exist. Made once, on first use, so startup does not pay for it.
+    """
+    return hash_password(secrets.token_urlsafe(32))
 
 
 class AuthService:
@@ -57,10 +70,11 @@ class AuthService:
         result = await self.db.execute(select(User).where(User.email == email))
         user = result.scalar_one_or_none()
 
-        # bcrypt is slow by design, so it runs off the event loop.
-        if not user or not await asyncio.to_thread(
-            verify_password, password, user.password_hash
-        ):
+        # bcrypt is slow by design, so it runs off the event loop. It runs for an
+        # unknown email too, against a dummy hash, so both take as long.
+        password_hash = user.password_hash if user else dummy_password_hash()
+        password_ok = await asyncio.to_thread(verify_password, password, password_hash)
+        if not user or not password_ok:
             raise CredentialsException("Invalid email or password")
         if not user.is_active:
             raise ForbiddenException("Account is disabled")
