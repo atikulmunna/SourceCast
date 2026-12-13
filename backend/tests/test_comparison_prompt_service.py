@@ -62,3 +62,19 @@ def test_prompt_builder_groups_sources_and_marks_missing_evidence() -> None:
     assert "[E1] Timestamp: 12s-18s" in prompt
     assert "Source: Second interview" in prompt
     assert "Evidence: insufficient for this topic." in prompt
+
+
+def test_comparison_prompt_leaves_out_retrieval_confidence_labels() -> None:
+    """Labels come from retrieval scores, which only rank. Printed in the prompt,
+    a run of "Confidence: Low" made comparisons open with "All cited excerpts
+    are marked Low confidence" (2.11); the ask prompt dropped them in 2.7."""
+    source_id = uuid.uuid4()
+    low = evidence(source_id).model_copy(update={"confidence_label": "Low"})
+    messages = build_comparison_messages(
+        "Sleep quality",
+        [SourceComparison(source_id=source_id, source_title="Interview", evidence=[low])],
+    )
+
+    assert "Confidence" not in messages[1]["content"]
+    assert "Low" not in messages[1]["content"]
+    assert "Transcript: Timestamped transcript evidence." in messages[1]["content"]

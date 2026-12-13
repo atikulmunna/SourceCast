@@ -26,9 +26,11 @@ def build_comparison_messages(
             evidence_lines.append("Evidence: insufficient for this topic.")
             continue
         for item in source.evidence:
+            # No confidence label: it comes from the retrieval score, which only
+            # ranks; the model judges support from the transcript (as in the ask
+            # prompt since 2.7).
             evidence_lines.append(
                 f"[E{evidence_index}] Timestamp: {item.start_time_sec}s-{item.end_time_sec}s\n"
-                f"Confidence: {item.confidence_label}\n"
                 f"Transcript: {item.text or item.excerpt}"
             )
             evidence_index += 1
