@@ -3,6 +3,7 @@ import time
 
 import pytest
 
+from app.core.exceptions import UnprocessableException
 from app.services import source_preview_service
 
 
@@ -78,3 +79,23 @@ async def test_preview_source_does_not_block_the_event_loop(
 
     # Blocking the loop would freeze the ticker for the whole 0.3 s (0 ticks).
     assert ticks_during_extract[0] >= 5
+
+
+class FourHourYoutubeDL(FakeYoutubeDL):
+    def extract_info(self, url: str, download: bool):
+        return {**super().extract_info(url, download), "duration": 4 * 3600}
+
+
+@pytest.mark.asyncio
+async def test_preview_source_refuses_a_source_over_the_maximum_duration(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(source_preview_service.yt_dlp, "YoutubeDL", FourHourYoutubeDL)
+    monkeypatch.setattr(source_preview_service.settings, "MAX_SOURCE_DURATION_MINUTES", 180)
+
+    with pytest.raises(UnprocessableException) as raised:
+        await source_preview_service.preview_source("https://youtube.com/watch?v=original")
+
+    assert raised.value.status_code == 422
+    assert raised.value.detail.startswith("This source is 4 hours long.")
+

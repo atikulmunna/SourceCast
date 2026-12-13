@@ -387,17 +387,23 @@ async def record_async(items, value, result):
     return result
 
 
-def stub_transcription(monkeypatch, result, chunk_count=1):
+def stub_transcription(monkeypatch, result, chunk_count=1, probed_duration=None):
     """Stub audio prep and per-chunk transcription.
 
     `result` is the segment list every chunk returns, or an async function used
-    as transcribe_chunk. Returns the audio paths whose chunks were cleaned up.
+    as transcribe_chunk. `probed_duration` is what ffprobe reports (None: it
+    could not tell). Returns the audio paths whose chunks were cleaned up.
     """
     chunks = [
         AudioChunk(i, Path(f"chunk-{i:03d}.mp3"), i * 600.0, (i + 1) * 600.0)
         for i in range(chunk_count)
     ]
     cleaned = []
+    monkeypatch.setattr(
+        ingestion_tasks.audio_prep_service,
+        "probe_duration_sec",
+        lambda path: async_value(probed_duration),
+    )
     monkeypatch.setattr(
         ingestion_tasks.audio_prep_service, "prepare_audio", lambda *a, **k: async_value(chunks)
     )
@@ -529,3 +535,142 @@ async def test_ingestion_worker_indexes_into_the_configured_models_collection(
     assert upserted == ["source_chunks_test_8"]
     chunks = [v for v in db.added if isinstance(v, TranscriptChunk)]
     assert chunks and all(c.vector_collection == "source_chunks_test_8" for c in chunks)
+
+
+def stub_indexing_must_not_run(monkeypatch):
+    from app.services import embedding_service
+
+    async def no_embedding(*args, **kwargs):
+        raise AssertionError("a source over the limit must not be embedded")
+
+    monkeypatch.setattr(embedding_service, "embed_texts", no_embedding)
+
+
+@pytest.mark.asyncio
+async def test_ingestion_worker_refuses_audio_over_the_limit_before_converting_it(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    source, job = source_and_job()
+    db = FakeDB(job, source, uuid.uuid4())
+    audio_path = tmp_path / "audio.mp3"
+    audio_path.write_bytes(b"audio")
+    deleted = []
+    monkeypatch.setattr(ingestion_tasks.settings, "MAX_SOURCE_DURATION_MINUTES", 180)
+    monkeypatch.setattr(ingestion_tasks, "AsyncSessionLocal", lambda: db)
+    monkeypatch.setattr(ingestion_tasks.audio_service, "download_audio", lambda *args: async_value(audio_path))
+    monkeypatch.setattr(ingestion_tasks.audio_service, "delete_audio", lambda path: record_async(deleted, path, True))
+
+    async def no_transcription(*args, **kwargs):
+        raise AssertionError("a source over the limit must not be transcribed")
+
+    stub_transcription(monkeypatch, no_transcription, probed_duration=5 * 3600.0)
+
+    async def no_conversion(*args, **kwargs):
+        raise AssertionError("a source over the limit must not be converted")
+
+    monkeypatch.setattr(ingestion_tasks.audio_prep_service, "prepare_audio", no_conversion)
+
+    with pytest.raises(ingestion_tasks.source_limits.SourceTooLongError):
+        await ingestion_tasks.ingest_source({}, str(job.id), str(source.id), str(source.user_id))
+
+    assert job.status == "FAILED"
+    assert job.error_code == "SOURCE_TOO_LONG"
+    assert job.error_message.startswith("This source is 5 hours long.")
+    assert source.status == "FAILED"
+    assert deleted == [audio_path]
+
+
+@pytest.mark.asyncio
+async def test_ingestion_worker_checks_the_converted_length_when_ffprobe_cannot_tell(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    source, job = source_and_job()
+    db = FakeDB(job, source, uuid.uuid4())
+    audio_path = tmp_path / "audio.mp3"
+    audio_path.write_bytes(b"audio")
+    monkeypatch.setattr(ingestion_tasks.settings, "MAX_SOURCE_DURATION_MINUTES", 30)
+    monkeypatch.setattr(ingestion_tasks, "AsyncSessionLocal", lambda: db)
+    monkeypatch.setattr(ingestion_tasks.audio_service, "download_audio", lambda *args: async_value(audio_path))
+    monkeypatch.setattr(ingestion_tasks.audio_service, "delete_audio", lambda path: async_value(True))
+
+    async def no_transcription(*args, **kwargs):
+        raise AssertionError("a source over the limit must not be transcribed")
+
+    # Four 10-minute chunks: 40 minutes, over a 30-minute limit.
+    cleaned = stub_transcription(monkeypatch, no_transcription, chunk_count=4, probed_duration=None)
+
+    with pytest.raises(ingestion_tasks.source_limits.SourceTooLongError):
+        await ingestion_tasks.ingest_source({}, str(job.id), str(source.id), str(source.user_id))
+
+    assert job.error_code == "SOURCE_TOO_LONG"
+    assert cleaned == [audio_path]
+
+
+@pytest.mark.asyncio
+async def test_ingestion_worker_records_the_probed_length_of_audio_within_the_limit(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    source, job = source_and_job()
+    assert source.duration_sec is None
+    db = FakeDB(job, source, uuid.uuid4())
+    audio_path = tmp_path / "audio.mp3"
+    audio_path.write_bytes(b"audio")
+    monkeypatch.setattr(ingestion_tasks.settings, "MAX_SOURCE_DURATION_MINUTES", 180)
+    monkeypatch.setattr(ingestion_tasks, "AsyncSessionLocal", lambda: db)
+    monkeypatch.setattr(ingestion_tasks.audio_service, "download_audio", lambda *args: async_value(audio_path))
+    monkeypatch.setattr(ingestion_tasks.audio_service, "delete_audio", lambda path: async_value(True))
+    segments = [
+        TranscriptSegmentData(
+            segment_index=0,
+            start_time_sec=Decimal("0"),
+            end_time_sec=Decimal("10"),
+            text="Grounded evidence.",
+        )
+    ]
+    stub_transcription(monkeypatch, segments, probed_duration=1234.4)
+
+    from app.services import embedding_service, qdrant_service
+
+    monkeypatch.setattr(embedding_service, "embed_texts", lambda texts, **kwargs: async_value([[0.1]] * len(texts)))
+    monkeypatch.setattr(qdrant_service, "ensure_collection", lambda *args: async_value(None))
+    monkeypatch.setattr(qdrant_service, "upsert_points", lambda name, points: async_value(None))
+
+    await ingestion_tasks.ingest_source({}, str(job.id), str(source.id), str(source.user_id))
+
+    assert job.status == "COMPLETED"
+    assert source.duration_sec == 1234
+
+
+@pytest.mark.asyncio
+async def test_ingestion_worker_refuses_captions_that_run_over_the_limit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    source, job = youtube_source_and_job()
+    db = FakeDB(job, source, uuid.uuid4())
+    monkeypatch.setattr(ingestion_tasks.settings, "MAX_SOURCE_DURATION_MINUTES", 180)
+    monkeypatch.setattr(ingestion_tasks, "AsyncSessionLocal", lambda: db)
+    segments = [
+        TranscriptSegmentData(
+            segment_index=0,
+            start_time_sec=Decimal("14390"),
+            end_time_sec=Decimal("14400"),
+            text="Four hours in.",
+        )
+    ]
+    monkeypatch.setattr(
+        ingestion_tasks.youtube_caption_service,
+        "extract_caption_segments",
+        lambda *args, **kwargs: async_value(segments),
+    )
+    stub_indexing_must_not_run(monkeypatch)
+
+    with pytest.raises(ingestion_tasks.source_limits.SourceTooLongError):
+        await ingestion_tasks.ingest_source({}, str(job.id), str(source.id), str(source.user_id))
+
+    assert job.status == "FAILED"
+    assert job.error_code == "SOURCE_TOO_LONG"
+    assert source.status == "FAILED"
+

@@ -33,6 +33,7 @@ Use this checklist before setting `ENVIRONMENT=production`.
 | `TRANSCRIPTION_MODEL` | Whisper model that returns `verbose_json` segments. |
 | `TRANSCRIPTION_CHUNK_MINUTES` | Audio chunk length for transcription. Default `10`. |
 | `TRANSCRIPTION_TIMEOUT_SECONDS` | Timeout per audio chunk. Default `120`. |
+| `MAX_SOURCE_DURATION_MINUTES` | Longest source accepted. Default `180`; `0` means no limit. Checked at preview and create, and again in the worker once the real length is known (YouTube caption timestamps, or ffprobe right after download), before any transcription. |
 | `YOUTUBE_TRANSCRIPT_LANGUAGES` | Comma-separated YouTube caption language preference order. Defaults to `en,en-US,en-GB`. |
 | `YTDLP_COOKIES_FILE` | Optional path to a Netscape-format YouTube cookies file mounted into the backend container. |
 | `YTDLP_PROXY_URL` | Optional proxy URL for yt-dlp metadata/audio requests. |

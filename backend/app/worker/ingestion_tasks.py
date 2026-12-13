@@ -36,6 +36,7 @@ from app.services import (
     chunking_service,
     embedding_service,
     qdrant_service,
+    source_limits,
     source_vectors,
     transcription_service,
     youtube_caption_service,
@@ -151,7 +152,7 @@ async def _record_failure(
         job,
         status="FAILED",
         stage=job.stage,
-        error_code="INGESTION_ERROR",
+        error_code=getattr(exc, "error_code", "INGESTION_ERROR"),
         error_message=str(exc)[:500],
     )
 
@@ -240,6 +241,7 @@ async def _fetch_caption_segments(
 
     segments = await _with_heartbeat(run, extract())
     if segments:
+        source_limits.check_duration(float(max(segment.end_time_sec for segment in segments)))
         run.source.transcript_status = "TRANSCRIBED"
         await run.db.commit()
     return segments
@@ -275,10 +277,23 @@ async def _transcribe_audio(run: _Run, language: str | None) -> list[TranscriptS
         progress=TRANSCRIBE_PROGRESS_START,
         current_step="Preparing audio…",
     )
+    # Before converting or transcribing: the preview often cannot tell how long
+    # a direct audio link is, and transcription is the part that costs money.
+    duration = await audio_prep_service.probe_duration_sec(run.audio_path)
+    if duration is not None:
+        source_limits.check_duration(duration)
+        run.source.duration_sec = round(duration)
     chunks = await _with_heartbeat(
         run,
         audio_prep_service.prepare_audio(run.audio_path, settings.TRANSCRIPTION_CHUNK_MINUTES),
     )
+    if duration is None:
+        # ffprobe could not read the length; the converted chunks always know it.
+        try:
+            source_limits.check_duration(chunks[-1].end_sec)
+        except source_limits.SourceTooLongError:
+            await audio_prep_service.delete_chunks(run.audio_path)
+            raise
     segments: list[TranscriptSegmentData] = []
     try:
         for chunk in chunks:

@@ -16,6 +16,7 @@ import yt_dlp
 from app.core.config import settings
 from app.core.exceptions import UnprocessableException
 from app.schemas.sources import ProcessingEstimate, SourcePreviewResponse
+from app.services.source_limits import SourceTooLongError, check_duration
 from app.services.ytdlp_errors import format_ytdlp_error, is_youtube_bot_check_error
 from app.services.youtube_caption_service import extract_youtube_video_id
 
@@ -160,6 +161,12 @@ async def preview_source(url: str) -> SourcePreviewResponse:
         ) from exc
 
     duration_sec: int | None = info.get("duration")
+    # Create runs this preview too, so a source known to be too long is refused
+    # before it is saved or queued.
+    try:
+        check_duration(duration_sec)
+    except SourceTooLongError as exc:
+        raise UnprocessableException(str(exc)) from exc
     source_type = _detect_source_type(url, info)
     canonical_url = _build_canonical_url(info, url)
 

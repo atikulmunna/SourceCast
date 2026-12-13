@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.core.exceptions import ConflictException
+from app.core.exceptions import ConflictException, UnprocessableException
 from app.models.ingestion_job import IngestionJob
 from app.models.knowledge_space import KnowledgeSpace
 from app.models.source import Source
@@ -280,3 +280,26 @@ async def test_create_source_commits_queued_job_before_enqueueing(
     assert seen_at_enqueue == [["QUEUED"]]
     assert job.status == "QUEUED"
     assert job.worker_task_id == "arq-job-1"
+
+
+@pytest.mark.asyncio
+async def test_create_refuses_a_source_over_the_maximum_duration_before_saving_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    user_id = uuid.uuid4()
+    space = KnowledgeSpace(id=uuid.uuid4(), user_id=user_id, name="Research")
+    db = FakeDB(space)
+
+    async def too_long(url):
+        raise UnprocessableException("This source is 4 hours long.")
+
+    monkeypatch.setattr(ingestion_service, "preview_source", too_long)
+
+    with pytest.raises(UnprocessableException):
+        await ingestion_service.create_source_and_enqueue(
+            db, user_id, "https://example.com/long.mp3", space.id
+        )
+
+    assert db.added == []
+    assert db.commits == 0
+

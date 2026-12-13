@@ -140,3 +140,48 @@ async def test_prepare_audio_explains_a_missing_ffmpeg(
 
     with pytest.raises(RuntimeError, match="ffmpeg is not installed"):
         await prepare_audio(source, chunk_minutes=10)
+
+
+@pytest.mark.parametrize(
+    ("output", "expected"),
+    [("7384.221000\n", 7384.221), ("N/A\n", None), ("", None), ("0.000000\n", None)],
+)
+def test_probe_output_gives_seconds_or_none(output: str, expected) -> None:
+    assert audio_prep_service.parse_probe_output(output) == expected
+
+
+async def test_probe_duration_reads_the_container_length_without_converting(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = tmp_path / "job.mp3"
+    source.write_bytes(b"audio")
+    commands = []
+
+    def probe(command, **kwargs):
+        commands.append(command)
+        return subprocess.CompletedProcess(command, 0, b"5400.5\n", b"")
+
+    monkeypatch.setattr(audio_prep_service.subprocess, "run", probe)
+
+    assert await audio_prep_service.probe_duration_sec(source) == 5400.5
+    assert commands[0][0] == "ffprobe"
+    assert commands[0][-1] == str(source)
+
+
+@pytest.mark.parametrize("failure", ["missing", "error", "timeout"])
+async def test_probe_duration_is_none_when_ffprobe_cannot_tell(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: str
+) -> None:
+    source = tmp_path / "job.mp3"
+    source.write_bytes(b"audio")
+
+    def probe(command, **kwargs):
+        if failure == "missing":
+            raise FileNotFoundError("ffprobe")
+        if failure == "timeout":
+            raise subprocess.TimeoutExpired(command, 60)
+        return subprocess.CompletedProcess(command, 1, b"", b"Invalid data found")
+
+    monkeypatch.setattr(audio_prep_service.subprocess, "run", probe)
+
+    assert await audio_prep_service.probe_duration_sec(source) is None

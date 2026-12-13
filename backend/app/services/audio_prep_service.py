@@ -91,6 +91,55 @@ def parse_segment_list(csv_text: str, out_dir: Path) -> list[AudioChunk]:
     ]
 
 
+PROBE_TIMEOUT_SECONDS = 60
+
+
+def build_probe_command(source: Path) -> list[str]:
+    return [
+        "ffprobe",
+        "-v",
+        "error",
+        "-show_entries",
+        "format=duration",
+        "-of",
+        "default=noprint_wrappers=1:nokey=1",
+        str(source),
+    ]
+
+
+def parse_probe_output(text: str) -> float | None:
+    """ffprobe prints the duration in seconds, or N/A when the container has none."""
+    try:
+        duration = float(text.strip())
+    except ValueError:
+        return None
+    return duration if duration > 0 else None
+
+
+def _run_probe(source: Path) -> float | None:
+    try:
+        completed = subprocess.run(
+            build_probe_command(source),
+            capture_output=True,
+            timeout=PROBE_TIMEOUT_SECONDS,
+            check=False,
+        )
+    except (FileNotFoundError, subprocess.TimeoutExpired):
+        return None
+    if completed.returncode != 0:
+        return None
+    return parse_probe_output(completed.stdout.decode("utf-8", "replace"))
+
+
+async def probe_duration_sec(audio_path: Path) -> float | None:
+    """The audio's length in seconds, or None if ffprobe cannot tell.
+
+    Reading the container header takes a moment, unlike converting the whole
+    file, so an over-long source is refused before any work is spent on it.
+    """
+    return await asyncio.to_thread(_run_probe, audio_path)
+
+
 def _run_ffmpeg(command: list[str]) -> None:
     try:
         completed = subprocess.run(

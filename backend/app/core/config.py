@@ -141,6 +141,11 @@ class Settings(BaseSettings):
     # Per chunk. OpenRouter's upstream gives up after 60 seconds.
     TRANSCRIPTION_TIMEOUT_SECONDS: int = 120
 
+    # ── Limits ────────────────────────────────────────────────────────────────
+    # Longest source accepted, checked at preview and create and again in the
+    # worker once the real length is known. 0 means no limit.
+    MAX_SOURCE_DURATION_MINUTES: int = 180
+
     @property
     def chat_allowed_models(self) -> list[str]:
         return [item.strip() for item in self.CHAT_ALLOWED_MODELS.split(",") if item.strip()]
