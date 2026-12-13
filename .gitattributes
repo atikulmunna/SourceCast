@@ -1,3 +1,9 @@
+# Store text with LF line endings and check it out with LF on every OS, so a
+# checkout on Windows does not show every file as modified on macOS or Linux.
+* text=auto eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
 docs/assets/*.gif filter=lfs diff=lfs merge=lfs -text
 *.sh text eol=lf
 *.yml text eol=lf
