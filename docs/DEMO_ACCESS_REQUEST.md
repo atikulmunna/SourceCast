@@ -22,14 +22,19 @@ when a demo is needed.
 
 [source-cast.vercel.app](https://source-cast.vercel.app) is a static page in
 `deploy/vercel` (HTML and CSS, no build step, no scripts), so it stays up while
-EC2 is stopped. The Vercel project is not connected to the repository, so a
-push does not change it. To publish an edit:
+EC2 is stopped.
 
-```sh
-cd deploy/vercel
-npx vercel deploy --prod
-```
+The Vercel project `source-cast` is connected to this repository with its Root
+Directory set to `deploy/vercel`. A push to `main` that changes that folder
+publishes it; other branches get a preview deployment. `ignoreCommand` in
+`vercel.json` skips any push that does not change the folder since the last
+successful deployment, and builds whenever that cannot be told.
 
-`.vercelignore` uploads only `index.html`, `favicon.ico` and `vercel.json`. Keep
-it that way: anything else in the folder, such as the `.env.local` that
-`vercel link` writes, would be served publicly.
+Do not run `vercel deploy` from `deploy/vercel`: with the Root Directory set,
+the CLI looks for `deploy/vercel/deploy/vercel` and fails. Deploying from the
+repository root would upload the whole working tree, local `.env` files
+included. Redeploy from the Vercel dashboard if a push is not enough.
+
+`.vercelignore` limits the page to `index.html`, `favicon.ico` and
+`vercel.json`. Keep it that way: anything else in the folder would be served
+publicly.
