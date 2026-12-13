@@ -10,7 +10,6 @@ from app.core.exceptions import (
     ConflictException,
     CredentialsException,
     ForbiddenException,
-    NotFoundException,
 )
 from app.core.security import (
     create_access_token,
@@ -157,10 +156,3 @@ class AuthService:
         for token in tokens:
             token.revoked_at = now
         await self.db.commit()
-
-    async def get_user_by_id(self, user_id: uuid.UUID) -> User:
-        result = await self.db.execute(select(User).where(User.id == user_id))
-        user = result.scalar_one_or_none()
-        if not user:
-            raise NotFoundException("User not found")
-        return user
