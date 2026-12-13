@@ -6,6 +6,7 @@ either cancelled before the worker claims it or claimed before a cancel lands).
 """
 
 import uuid
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
@@ -26,7 +27,7 @@ from app.models.source_space import SourceSpace
 from app.models.transcript_chunk import TranscriptChunk
 from app.models.transcript_segment import TranscriptSegment
 from app.models.user import User
-from app.services import chunking_service, embedding_service, qdrant_service
+from app.services import chunking_service, embedding_service, job_service, qdrant_service
 from app.services.audio_prep_service import AudioChunk
 from app.services.transcription_service import TranscriptSegmentData
 from app.worker import ingestion_tasks
@@ -327,3 +328,46 @@ async def test_job_polling_sees_each_status_change() -> None:
             assert (await get_job(job_id, user, db)).status == "TRANSCRIBING"
     finally:
         await _delete_user(user_id)
+
+
+async def test_sweep_marks_only_jobs_with_an_expired_heartbeat_stale() -> None:
+    """A job whose worker died is marked STALE with no one polling it, and its
+    source stops looking in progress; a job that is still heartbeating is kept."""
+    dead_user, dead_source_id, dead_job_id = await _create_queued_job()
+    live_user, live_source_id, live_job_id = await _create_queued_job()
+    now = datetime.now(timezone.utc)
+    try:
+        async with AsyncSessionLocal() as db:
+            for job_id, heartbeat_at in (
+                (dead_job_id, now - timedelta(minutes=10)),
+                (live_job_id, now),
+            ):
+                await db.execute(
+                    update(IngestionJob)
+                    .where(IngestionJob.id == job_id)
+                    .values(status="TRANSCRIBING", heartbeat_at=heartbeat_at)
+                )
+            await db.execute(
+                update(Source)
+                .where(Source.id.in_([dead_source_id, live_source_id]))
+                .values(status="PROCESSING")
+            )
+            await db.commit()
+
+        async with AsyncSessionLocal() as db:
+            swept = await job_service.sweep_stale_jobs(db, stale_after_seconds=120)
+
+        assert dead_job_id in swept
+        assert live_job_id not in swept
+        async with AsyncSessionLocal() as db:
+            dead_job = await db.get(IngestionJob, dead_job_id)
+            live_job = await db.get(IngestionJob, live_job_id)
+            dead_source = await db.get(Source, dead_source_id)
+            live_source = await db.get(Source, live_source_id)
+        assert (dead_job.status, dead_job.error_code) == ("STALE", "WORKER_HEARTBEAT_EXPIRED")
+        assert dead_source.status == "FAILED"
+        assert live_job.status == "TRANSCRIBING"
+        assert live_source.status == "PROCESSING"
+    finally:
+        await _delete_user(dead_user)
+        await _delete_user(live_user)
