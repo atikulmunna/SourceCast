@@ -21,7 +21,7 @@ from fastapi import Depends, Request
 from app.api.deps import CurrentUser
 from app.core.config import settings
 from app.core.exceptions import TooManyRequestsException
-from app.services.source_limits import format_length
+from app.services.source_limits import format_wait
 
 # Above this many tracked keys, expired ones are swept, so a flood of distinct
 # keys (such as made-up emails) cannot grow memory without bound.
@@ -62,7 +62,7 @@ class SlidingWindowLimiter:
         wait = self.retry_after(key)
         if wait is not None:
             raise TooManyRequestsException(
-                f"{message} Try again in {format_length(wait)}.", retry_after_seconds=wait
+                f"{message} Try again in {format_wait(wait)}.", retry_after_seconds=wait
             )
 
     def reset(self) -> None:

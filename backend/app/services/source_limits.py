@@ -26,9 +26,7 @@ def max_duration_sec() -> int | None:
     return minutes * 60 if minutes > 0 else None
 
 
-def format_length(seconds: float) -> str:
-    """Whole minutes, rounded up so a source just over the limit never reads as equal to it."""
-    minutes = math.ceil(seconds / 60)
+def _minutes_label(minutes: int) -> str:
     hours, rest = divmod(minutes, 60)
     if hours == 0:
         return f"{minutes} min"
@@ -37,12 +35,25 @@ def format_length(seconds: float) -> str:
     return f"{hours} h {rest} min"
 
 
+def format_length(seconds: float) -> str:
+    """A length, to the nearest minute (at least one)."""
+    return _minutes_label(max(1, round(seconds / 60)))
+
+
+def format_wait(seconds: float) -> str:
+    """A wait, rounded up, so nobody is told to come back too early."""
+    return _minutes_label(max(1, math.ceil(seconds / 60)))
+
+
 def check_duration(duration_sec: float | None) -> None:
     """Raise SourceTooLongError if the source is known to be over the limit."""
     limit = max_duration_sec()
     if limit is None or duration_sec is None or duration_sec <= limit:
         return
+    # To the nearest minute, but never shown as within the limit: a source a few
+    # seconds over three hours reads "3 h 1 min", not "3 hours".
+    minutes = max(round(duration_sec / 60), limit // 60 + 1)
     raise SourceTooLongError(
-        f"This source is {format_length(duration_sec)} long. SourceCast takes sources "
+        f"This source is {_minutes_label(minutes)} long. SourceCast takes sources "
         f"up to {format_length(limit)}, so try a shorter episode or a clip."
     )
