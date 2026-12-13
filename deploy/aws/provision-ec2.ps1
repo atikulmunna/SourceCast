@@ -110,6 +110,10 @@ foreach ($rule in @(
 }
 
 $userDataPath = Join-Path $PSScriptRoot "bootstrap-ec2.sh"
+# Instance metadata: IMDSv2 only (a session token from a PUT is required) and a
+# hop limit of 1, so the containers, one network hop further, cannot reach it.
+# The server fetches user-supplied URLs, and nothing in SourceCast uses the
+# metadata service (no instance role).
 $instanceId = (& aws ec2 run-instances `
   --region $Region `
   --image-id $amiId `
@@ -119,6 +123,7 @@ $instanceId = (& aws ec2 run-instances `
   --user-data "file://$userDataPath" `
   --block-device-mappings "[{`"DeviceName`":`"/dev/sda1`",`"Ebs`":{`"VolumeSize`":$VolumeSizeGb,`"VolumeType`":`"gp3`",`"DeleteOnTermination`":true}}]" `
   --tag-specifications "ResourceType=instance,Tags=[{Key=Name,Value=sourcecast-app}]" `
+  --metadata-options "HttpEndpoint=enabled,HttpTokens=required,HttpPutResponseHopLimit=1" `
   --query "Instances[0].InstanceId" `
   --output text).Trim()
 

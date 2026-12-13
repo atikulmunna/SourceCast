@@ -37,6 +37,25 @@ Allow inbound:
 
 Do not expose backend port `8000` or frontend port `3000` publicly.
 
+## Instance Metadata
+
+The server fetches URLs that users add, so the instance metadata service is
+locked down: IMDSv2 only, with a hop limit of 1 so the containers cannot reach
+it. Nothing in SourceCast uses it (there is no instance role).
+`provision-ec2.ps1` launches new instances this way. For an existing instance
+(it can be stopped or running):
+
+```sh
+aws ec2 modify-instance-metadata-options --region us-east-1 \
+  --instance-id i-0ce4d03572b49ee4f \
+  --http-endpoint enabled --http-tokens required --http-put-response-hop-limit 1
+aws ec2 describe-instances --region us-east-1 --instance-ids i-0ce4d03572b49ee4f \
+  --query "Reservations[0].Instances[0].MetadataOptions"
+```
+
+The second command should show `HttpTokens: required` and
+`HttpPutResponseHopLimit: 1`.
+
 ## Bootstrap
 
 Copy `bootstrap-ec2.sh` into EC2 user data when launching the instance, or run it
