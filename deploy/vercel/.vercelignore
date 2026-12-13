@@ -1,6 +1,8 @@
-# Upload only the page itself. Anything else in this folder (such as a
-# .env.local that `vercel link` writes) would be served publicly.
-/*
-!index.html
-!favicon.ico
-!vercel.json
+# Vercel applies these patterns from the repository root in a Git deployment,
+# but from this folder in a CLI upload. Match by name, never by path: a path
+# such as /* removes the whole repository from a Git deployment and leaves
+# nothing to publish. Only this folder is published (the project's Root
+# Directory), so this only keeps stray dotfiles in it from being served.
+**/.env*
+**/.gitignore
+**/.vercelignore

@@ -35,6 +35,8 @@ the CLI looks for `deploy/vercel/deploy/vercel` and fails. Deploying from the
 repository root would upload the whole working tree, local `.env` files
 included. Redeploy from the Vercel dashboard if a push is not enough.
 
-`.vercelignore` limits the page to `index.html`, `favicon.ico` and
-`vercel.json`. Keep it that way: anything else in the folder would be served
-publicly.
+Everything committed in `deploy/vercel` is served publicly. `.vercelignore`
+keeps `.env*` and other dotfiles out. Its patterns match by name because a Git
+deployment applies them from the repository root: a path pattern such as `/*`
+removed the whole repository once, and Vercel still reported the empty
+deployment as Ready, so check the live page after a change to that file.
