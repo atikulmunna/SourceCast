@@ -1,5 +1,14 @@
+# Docker keeps container logs forever by default, which can fill the instance's
+# disk. Each container keeps at most three 10 MB log files.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   backend:
+    logging: *logging
     build:
       context: ../../backend
     restart: unless-stopped
@@ -16,6 +25,7 @@ services:
       start_period: 30s
 
   worker:
+    logging: *logging
     build:
       context: ../../backend
     restart: unless-stopped
@@ -27,6 +37,7 @@ services:
         condition: service_healthy
 
   frontend:
+    logging: *logging
     build:
       context: ../../frontend
       args:
@@ -41,6 +52,7 @@ services:
         condition: service_healthy
 
   caddy:
+    logging: *logging
     image: caddy:2-alpine
     restart: unless-stopped
     environment:

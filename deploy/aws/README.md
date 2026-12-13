@@ -189,6 +189,11 @@ docker compose logs -f frontend
 docker compose logs -f caddy
 ```
 
+Each container keeps at most three 10 MB log files (`x-logging` in
+`docker-compose.yml`), so logs cannot fill the disk; older lines are dropped.
+The rotation applies to containers created after the change, so run
+`docker compose up -d --force-recreate` once after pulling it.
+
 ## Cost Guardrails
 
 - Use one EC2 instance only for the MVP.

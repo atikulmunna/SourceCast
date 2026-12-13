@@ -1,6 +1,19 @@
 {$SOURCECAST_SITE_ADDRESS::80} {
 	encode zstd gzip
 
+	header {
+		# Browsers must not guess content types, or show the app inside
+		# another site's frame (clickjacking).
+		X-Content-Type-Options nosniff
+		Content-Security-Policy "frame-ancestors 'none'"
+		X-Frame-Options DENY
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+		# Add HSTS once SourceCast has its own domain. On sslip.io hosts,
+		# which change with the instance's IP, it would pin nothing useful:
+		# Strict-Transport-Security "max-age=31536000"
+	}
+
 	handle /api/* {
 		reverse_proxy backend:8000
 	}
