@@ -150,6 +150,9 @@ class Settings(BaseSettings):
     # longest allowed length.
     DAILY_SOURCE_LIMIT: int = 10
     DAILY_AUDIO_MINUTES_LIMIT: int = 360
+    # Source URLs must resolve to public addresses (task 3.4). Turn this on only
+    # to ingest from a server on your own network during local development.
+    ALLOW_PRIVATE_SOURCE_URLS: bool = False
     # Rate limits, counted in memory by the single API process; 0 turns one off.
     # Sign-in and sign-up per client IP, and sign-in per email, per 15 minutes.
     LOGIN_ATTEMPTS_PER_IP_15_MIN: int = 20

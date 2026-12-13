@@ -17,6 +17,7 @@ from app.core.config import settings
 from app.core.exceptions import UnprocessableException
 from app.schemas.sources import ProcessingEstimate, SourcePreviewResponse
 from app.services.source_limits import SourceTooLongError, check_duration
+from app.services.url_guard import UnsafeUrlError, check_public_url
 from app.services.ytdlp_errors import format_ytdlp_error, is_youtube_bot_check_error
 from app.services.youtube_caption_service import extract_youtube_video_id
 
@@ -147,6 +148,11 @@ async def preview_source(url: str) -> SourcePreviewResponse:
     Extract metadata from a URL using yt-dlp.
     Returns preview metadata including processing time estimate.
     """
+    # Before yt-dlp touches the URL. Create runs this preview too.
+    try:
+        await check_public_url(url)
+    except UnsafeUrlError as exc:
+        raise UnprocessableException(str(exc)) from exc
     try:
         info = await asyncio.to_thread(_extract_info, url)
     except yt_dlp.utils.DownloadError as exc:

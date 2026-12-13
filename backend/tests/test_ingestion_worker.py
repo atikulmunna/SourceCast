@@ -682,3 +682,29 @@ async def test_ingestion_worker_refuses_captions_that_run_over_the_limit(
     assert job.error_code == "SOURCE_TOO_LONG"
     assert source.status == "FAILED"
 
+
+@pytest.mark.asyncio
+async def test_ingestion_worker_refuses_a_source_whose_host_now_resolves_internally(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    source, job = source_and_job()
+    db = FakeDB(job, source, uuid.uuid4())
+    monkeypatch.setattr(ingestion_tasks, "AsyncSessionLocal", lambda: db)
+
+    async def internal(host, port):
+        return ["10.0.0.5"]
+
+    monkeypatch.setattr(ingestion_tasks.url_guard, "resolve", internal)
+
+    async def no_download(*args, **kwargs):
+        raise AssertionError("an internal URL must not be downloaded")
+
+    monkeypatch.setattr(ingestion_tasks.audio_service, "download_audio", no_download)
+
+    with pytest.raises(ingestion_tasks.url_guard.UnsafeUrlError):
+        await ingestion_tasks.ingest_source({}, str(job.id), str(source.id), str(source.user_id))
+
+    assert job.status == "FAILED"
+    assert job.error_code == "URL_NOT_ALLOWED"
+    assert source.status == "FAILED"
+

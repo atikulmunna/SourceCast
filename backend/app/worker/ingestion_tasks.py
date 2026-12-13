@@ -40,6 +40,7 @@ from app.services import (
     source_limits,
     source_vectors,
     transcription_service,
+    url_guard,
     youtube_caption_service,
 )
 from app.services.chunking_service import ChunkData
@@ -484,6 +485,8 @@ async def _complete(run: _Run, *, segment_count: int, chunk_count: int) -> None:
 
 
 async def _run_pipeline(run: _Run, *, uses_captions: bool) -> None:
+    # Again here: the address a host resolves to can change after it was added.
+    await url_guard.check_public_url(run.source.source_url)
     run.source.status = "PROCESSING"
     await _reset_source_outputs(run.db, run.source)  # commits
 
