@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from app.schemas.qa import EvidenceHit
+from app.services.quote_service import QUOTE_INSTRUCTIONS
 
 # The model answers with only this token when the evidence does not answer the
 # question; the service turns it into the insufficient-evidence response.
@@ -13,7 +14,10 @@ Do not add facts from memory, general knowledge, or assumptions.
 If the evidence does not answer the question at all, reply with exactly {INSUFFICIENT_MARKER} and nothing else.
 If it answers only part of the question, answer that part and say what the evidence does not cover.
 For identity questions, attribute the claim to the transcript unless multiple strong evidence items establish it.
-Keep excerpts short and do not reproduce long transcript passages."""
+Keep excerpts short and do not reproduce long transcript passages.
+
+{QUOTE_INSTRUCTIONS}
+Leave the quotes out when you reply {INSUFFICIENT_MARKER}."""
 
 
 def build_grounded_answer_messages(

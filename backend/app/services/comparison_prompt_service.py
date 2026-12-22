@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 from app.schemas.comparison import SourceComparison
+from app.services.quote_service import QUOTE_INSTRUCTIONS
 
-COMPARISON_SYSTEM_PROMPT = """You are SourceCast, an evidence-first research assistant.
+COMPARISON_SYSTEM_PROMPT = f"""You are SourceCast, an evidence-first research assistant.
 Compare multiple sources using only the retrieved transcript evidence provided.
 Do not merge all sources into a generic answer.
 For each source, state what it says and cite timestamped evidence IDs such as [E1].
@@ -10,7 +11,9 @@ If a source lacks evidence on the topic, say so plainly.
 Identify agreements only when multiple sources support the same point.
 Identify differences only when evidence supports different positions.
 Do not claim contradiction unless the evidence directly conflicts.
-Every major comparison point must cite at least one evidence ID."""
+Every major comparison point must cite at least one evidence ID.
+
+{QUOTE_INSTRUCTIONS}"""
 
 
 def build_comparison_messages(

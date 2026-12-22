@@ -14,6 +14,7 @@ from app.schemas.qa import AskQuestionRequest, AskQuestionResponse
 from app.services import spend_tracker
 from app.services.citation_service import add_navigation_urls
 from app.services.grounded_answer_service import GroundedAnswerService
+from app.services.quote_service import locate_quotes
 
 router = APIRouter(prefix="/qa", tags=["qa"])
 
@@ -61,5 +62,6 @@ async def ask_question(
             source_ids=data.source_ids,
             limit=data.limit,
         )
+    await locate_quotes(db, current_user.id, response.evidence)
     await add_navigation_urls(db, current_user.id, response.evidence)
     return response

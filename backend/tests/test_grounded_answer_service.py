@@ -3,6 +3,7 @@ from decimal import Decimal
 
 import pytest
 
+from app.core.exceptions import UpstreamServiceException
 from app.services.grounded_answer_service import (
     GroundedAnswerService,
     NO_EVIDENCE_ANSWER,
@@ -131,3 +132,34 @@ async def test_partial_answer_that_mentions_gaps_is_kept() -> None:
     assert response.insufficient_evidence is False
     assert response.answer == answer
     assert len(response.evidence) == 1
+
+
+@pytest.mark.asyncio
+async def test_quotes_move_from_the_answer_onto_the_evidence_they_cite() -> None:
+    raw = (
+        "It cost $2 million [E1], maybe more [E2] [E7].\n\nQUOTES:\n"
+        '[E1] "it cost about 2 million dollars"\n[E2] "it cost far more than that"\n'
+    )
+    service = GroundedAnswerService(
+        uuid.uuid4(),
+        retrieval=Retrieval([hit("Well, it cost about 2 million dollars."), hit("Unrelated words.")]),
+        provider=MarkerProvider(raw),
+    )
+
+    response = await service.answer("What did it cost?")
+
+    # [E7] was never given to the model, so it is not shown as support.
+    assert response.answer == "It cost $2 million [E1], maybe more [E2]."
+    first, second = response.evidence
+    assert (first.quote, first.quote_verified) == ("it cost about 2 million dollars", True)
+    assert (second.quote, second.quote_verified) == ("it cost far more than that", False)
+
+
+@pytest.mark.asyncio
+async def test_a_reply_with_only_quotes_is_an_empty_answer() -> None:
+    service = GroundedAnswerService(
+        uuid.uuid4(), retrieval=Retrieval([hit()]), provider=MarkerProvider('QUOTES:\n[E1] "Evidence text"')
+    )
+
+    with pytest.raises(UpstreamServiceException, match="empty answer"):
+        await service.answer("What does it say?")

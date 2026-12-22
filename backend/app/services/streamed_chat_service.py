@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from app.schemas.chat import ChatMessageCreate, ChatMessageOut, ChatTurnRequest, EvidenceCreate
 from app.services.chat_service import ChatService
 from app.services.grounded_answer_service import GroundedAnswerService
+from app.services.quote_service import locate_quotes
 
 
 @dataclass
@@ -38,6 +39,7 @@ class StreamedChatService:
             source_ids=data.source_ids,
             limit=data.limit,
         )
+        await locate_quotes(self.chat.db, user_id, response.evidence)
         evidence = [
             EvidenceCreate(
                 source_id=item.source_id,
@@ -48,6 +50,9 @@ class StreamedChatService:
                 end_time_sec=item.end_time_sec,
                 relevance_score=item.score,
                 confidence_label=item.confidence_label,
+                quote=item.quote,
+                quote_verified=item.quote_verified,
+                quote_start_sec=item.quote_start_sec,
             )
             for item in response.evidence
         ]

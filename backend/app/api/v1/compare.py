@@ -11,6 +11,7 @@ from app.schemas.comparison import ComparisonRequest, ComparisonResponse
 from app.services import spend_tracker
 from app.services.citation_service import add_navigation_urls
 from app.services.comparison_service import ComparisonService, ComparisonSource
+from app.services.quote_service import locate_quotes
 
 router = APIRouter(prefix="/compare", tags=["compare"])
 
@@ -45,5 +46,6 @@ async def compare_sources(
             limit_per_source=data.limit_per_source,
         )
     evidence = [item for source in response.sources for item in source.evidence]
+    await locate_quotes(db, current_user.id, evidence)
     await add_navigation_urls(db, current_user.id, evidence)
     return response

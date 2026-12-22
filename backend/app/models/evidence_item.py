@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime, timezone
 from decimal import Decimal
 
-from sqlalchemy import DateTime, ForeignKey, Numeric, String, Text
+from sqlalchemy import Boolean, DateTime, ForeignKey, Numeric, String, Text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -48,6 +48,11 @@ class EvidenceItem(Base):
     end_time_sec: Mapped[Decimal] = mapped_column(Numeric(10, 3), nullable=False)
     relevance_score: Mapped[Decimal | None] = mapped_column(Numeric(6, 5), nullable=True)
     confidence_label: Mapped[str] = mapped_column(String(40), nullable=False)
+    # The model's quote from this passage, whether it is really in the transcript,
+    # and when it is spoken. Null when the answer did not cite the passage.
+    quote: Mapped[str | None] = mapped_column(Text, nullable=True)
+    quote_verified: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    quote_start_sec: Mapped[Decimal | None] = mapped_column(Numeric(10, 3), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utcnow
     )

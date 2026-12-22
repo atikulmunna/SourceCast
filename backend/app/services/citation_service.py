@@ -74,7 +74,9 @@ async def add_navigation_urls(
             item.navigation_url = build_timestamp_url(
                 source.canonical_url or source.source_url,
                 source.source_type,
-                item.start_time_sec,
+                # The quoted words when they were found, else the passage.
+                start if (start := getattr(item, "quote_start_sec", None)) is not None
+                else item.start_time_sec,
             )
             # The canonical URL of an audio file can be the page around it.
             item.playback = build_playback(

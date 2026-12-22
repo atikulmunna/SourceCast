@@ -24,7 +24,7 @@ import {
 } from "@/lib/types";
 import { syncDeletedSource } from "@/lib/sourceCache";
 import { formatTimestamp } from "@/lib/time";
-import { EvidenceHeader } from "@/components/evidence/EvidenceHeader";
+import { EvidenceCitation } from "@/components/evidence/EvidenceCitation";
 
 export default function SourceDetailPage() {
   const { sourceId } = useParams<{ sourceId: string }>();
@@ -292,7 +292,7 @@ export default function SourceDetailPage() {
                   </span>
                 </div>
                 <div className="space-y-3">
-                {answer.evidence.map((item) => (
+                {answer.evidence.map((item, index) => (
                   <div
                     key={item.chunk_id}
                     className="rounded-lg p-3.5"
@@ -301,7 +301,7 @@ export default function SourceDetailPage() {
                       border: "1px solid var(--border-subtle)",
                     }}
                   >
-                    <EvidenceHeader item={item} />
+                    <EvidenceCitation item={item} number={index + 1} />
                     <p className="line-clamp-5 text-xs leading-6" style={{ color: "var(--text-secondary)" }}>
                       {item.excerpt}
                     </p>

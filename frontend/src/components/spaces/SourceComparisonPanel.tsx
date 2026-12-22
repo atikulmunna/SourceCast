@@ -4,7 +4,7 @@ import { FormEvent, useState } from "react";
 import { GitCompareArrows, Loader2 } from "lucide-react";
 import api from "@/lib/api";
 import { ComparisonResponse, EvidenceHit, Source, getErrorMessage } from "@/lib/types";
-import { EvidenceHeader } from "@/components/evidence/EvidenceHeader";
+import { EvidenceCitation } from "@/components/evidence/EvidenceCitation";
 import { SaveInsightButton } from "@/components/insights/SaveInsightButton";
 
 export function SourceComparisonPanel({ sources, spaceId }: { sources: Source[]; spaceId: string }) {
@@ -44,6 +44,11 @@ export function SourceComparisonPanel({ sources, spaceId }: { sources: Source[];
       setComparing(false);
     }
   };
+
+  // The answer's [E1], [E2]... run across the sources in the order they are listed.
+  const numbers = new Map(
+    (comparison?.sources ?? []).flatMap((source) => source.evidence).map((item, index) => [item, index + 1]),
+  );
 
   return (
     <section className="mt-8 border-t pt-8" style={{ borderColor: "var(--border)" }}>
@@ -125,7 +130,9 @@ export function SourceComparisonPanel({ sources, spaceId }: { sources: Source[];
                   </p>
                 ) : (
                   <div className="space-y-2">
-                    {source.evidence.map((item) => <EvidenceRow key={item.chunk_id} item={item} spaceId={spaceId} />)}
+                    {source.evidence.map((item) => (
+                      <EvidenceRow key={item.chunk_id} item={item} number={numbers.get(item)!} spaceId={spaceId} />
+                    ))}
                   </div>
                 )}
               </div>
@@ -137,10 +144,10 @@ export function SourceComparisonPanel({ sources, spaceId }: { sources: Source[];
   );
 }
 
-function EvidenceRow({ item, spaceId }: { item: EvidenceHit; spaceId: string }) {
+function EvidenceRow({ item, number, spaceId }: { item: EvidenceHit; number: number; spaceId: string }) {
   return (
     <div className="rounded-lg p-3" style={{ background: "var(--bg-secondary)", border: "1px solid var(--border)" }}>
-      <EvidenceHeader item={item} />
+      <EvidenceCitation item={item} number={number} />
       <div className="flex items-start gap-2">
         <p className="text-xs leading-relaxed flex-1" style={{ color: "var(--text-secondary)" }}>{item.excerpt}</p>
         <SaveInsightButton spaceId={spaceId} content={item.excerpt} title={item.source_title} sourceId={item.source_id} />

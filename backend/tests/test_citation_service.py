@@ -151,3 +151,21 @@ async def test_add_navigation_urls_skips_lookup_without_source_ids() -> None:
 
     assert await add_navigation_urls(None, uuid.uuid4(), [evidence]) == [evidence]
     assert evidence.navigation_url is None
+
+
+@pytest.mark.asyncio
+async def test_the_link_goes_to_the_quoted_words_when_they_were_found() -> None:
+    source_id = uuid.uuid4()
+    evidence = SimpleNamespace(
+        source_id=source_id,
+        start_time_sec=Decimal("75.2"),
+        quote_start_sec=Decimal("131.9"),
+        navigation_url=None,
+    )
+    source = SimpleNamespace(
+        id=source_id, source_type="youtube", source_url="https://youtu.be/abc123", canonical_url=None
+    )
+
+    await add_navigation_urls(DB([source]), uuid.uuid4(), [evidence])
+
+    assert evidence.navigation_url == "https://youtu.be/abc123?t=131"

@@ -6,7 +6,12 @@ from dataclasses import dataclass
 from app.schemas.comparison import ComparisonResponse, SourceComparison
 from app.schemas.qa import EvidenceHit
 from app.services.comparison_prompt_service import build_comparison_messages
-from app.services.grounded_answer_service import SCORE_THRESHOLD, confidence_label, excerpt
+from app.services.grounded_answer_service import (
+    SCORE_THRESHOLD,
+    confidence_label,
+    excerpt,
+    finish_answer,
+)
 from app.services.llm_provider import AnswerProvider, get_answer_provider
 from app.services.retrieval_service import RetrievalService
 
@@ -86,7 +91,8 @@ class ComparisonService:
         answer = await self.provider.generate(build_comparison_messages(topic, source_results))
         return ComparisonResponse(
             topic=topic,
-            answer=answer,
+            # The prompt numbers evidence across sources in this same order.
+            answer=finish_answer(answer, all_evidence),
             sources=source_results,
             insufficient_source_ids=insufficient_source_ids,
         )

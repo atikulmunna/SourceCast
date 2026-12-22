@@ -129,6 +129,10 @@ export interface EvidenceHit {
   confidence_label: "High" | "Medium" | "Low" | string;
   navigation_url: string | null;
   playback: Playback | null;
+  /** The model's quote from this passage; null when the answer did not cite it. */
+  quote: string | null;
+  quote_verified: boolean | null;
+  quote_start_sec: string | null;
 }
 
 export interface AskQuestionResponse {
@@ -202,6 +206,10 @@ export interface ChatEvidence {
   created_at: string;
   navigation_url: string | null;
   playback: Playback | null;
+  /** The model's quote from this passage; null when the answer did not cite it. */
+  quote: string | null;
+  quote_verified: boolean | null;
+  quote_start_sec: string | null;
 }
 
 export interface ChatMessage {

@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import uuid
 
+from app.core.exceptions import UpstreamServiceException
 from app.schemas.qa import AskQuestionResponse, EvidenceHit
 from app.services.llm_provider import AnswerProvider, get_answer_provider
 from app.services.prompt_service import INSUFFICIENT_MARKER, build_grounded_answer_messages
+from app.services.quote_service import attach_quotes, drop_unknown_citations, split_answer
 from app.services.retrieval_service import RetrievalService
 
 NO_EVIDENCE_ANSWER = (
@@ -41,6 +43,17 @@ def excerpt(text: str, max_chars: int = 500) -> str:
         return compact
     return compact[: max_chars - 3].rstrip() + "..."
 
+
+
+def finish_answer(raw: str, evidence: list[EvidenceHit]) -> str:
+    """The answer to show: its quotes moved onto the evidence they cite, and
+    citations of evidence the model was never given removed."""
+    answer, quotes = split_answer(raw)
+    attach_quotes(evidence, quotes)
+    answer = drop_unknown_citations(answer, len(evidence))
+    if not answer:
+        raise UpstreamServiceException("OpenRouter chat failed: the model returned an empty answer")
+    return answer
 
 
 class GroundedAnswerService:
@@ -97,4 +110,4 @@ class GroundedAnswerService:
             return AskQuestionResponse(
                 answer=NO_EVIDENCE_ANSWER, evidence=[], insufficient_evidence=True
             )
-        return AskQuestionResponse(answer=answer, evidence=evidence)
+        return AskQuestionResponse(answer=finish_answer(answer, evidence), evidence=evidence)

@@ -12,8 +12,8 @@ third-party content). Questions are in questions.json.
 Per embedding model: hit@1 and hit@5 on answerable questions, top similarity on
 answerable and unanswerable questions (to pick the score threshold), and cost.
 Per chat configuration (answers use the first embedding model for retrieval):
-valid citations, citations of the expected moment, correct refusals, cost and
-latency. Results go to stdout and evals/results/<timestamp>.md.
+valid citations, citations of the expected moment, correct refusals, quotes that
+are really in the transcript, cost and latency. Results go to stdout and evals/results/<timestamp>.md.
 """
 
 from __future__ import annotations
@@ -48,6 +48,7 @@ from app.services.llm_provider import (
 )
 from app.services.openrouter_client import OpenRouterClient, get_openrouter_client
 from app.services.prompt_service import build_grounded_answer_messages
+from app.services.quote_service import attach_quotes, split_answer
 from app.services.transcription_service import TranscriptSegmentData
 from app.services.youtube_caption_service import extract_caption_segments
 from evals.metrics import Span, citations_valid, cited_ids, hit_at, is_refusal, overlaps
@@ -57,6 +58,7 @@ FIXTURES = ROOT / "fixtures"
 RESULTS = ROOT / "results"
 EMBED_BATCH = 64
 ANSWER_LIMIT = 5  # evidence items per answer, as in production
+CONCURRENT_QUESTIONS = 5
 
 
 class SpendLimitReached(RuntimeError):
@@ -248,8 +250,9 @@ async def answer_report(
     spend: Spend,
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     provider = chat_provider(config)
-    rows: list[dict[str, Any]] = []
-    for q in questions:
+    slots = asyncio.Semaphore(CONCURRENT_QUESTIONS)
+
+    async def ask(q: Question) -> dict[str, Any]:
         hits = [(c, s) for c, s in index.ranked(q.id)[:ANSWER_LIMIT] if s >= threshold]
         evidence = [
             EvidenceHit(
@@ -269,23 +272,31 @@ async def answer_report(
         row: dict[str, Any] = {"id": q.id, "answerable": q.answerable, "evidence": len(evidence)}
         if not evidence:
             row.update(answer="(no evidence above threshold)", refused=True, flagged=True, ids=[], cost=0.0)
+            row.update(quotes=[])
             row.update(model="-", latency=0.0, valid=False, grounded=False)
         else:
-            started = time.monotonic()
-            result = await client.chat_completion(
-                provider.payload(build_grounded_answer_messages(q.question, evidence))
-            )
+            async with slots:
+                started = time.monotonic()
+                result = await client.chat_completion(
+                    provider.payload(build_grounded_answer_messages(q.question, evidence))
+                )
+                latency = time.monotonic() - started
             spend.add(f"chat {config}", result.cost)
-            answer = result.body["choices"][0]["message"].get("content") or ""
+            raw = result.body["choices"][0]["message"].get("content") or ""
+            answer, quotes = split_answer(raw)
+            attach_quotes(evidence, quotes)
             ids = cited_ids(answer)
-            flagged = is_insufficient(answer)
+            flagged = is_insufficient(raw)
             row.update(
                 flagged=flagged,
                 answer=answer.strip(),
                 model=result.model,
                 cost=result.cost or 0.0,
-                latency=time.monotonic() - started,
+                latency=latency,
                 ids=ids,
+                quotes=[
+                    evidence[i - 1].quote_verified for i in ids if 1 <= i <= len(evidence)
+                ],
                 valid=citations_valid(ids, len(evidence)),
                 refused=flagged or is_refusal(answer),
                 grounded=q.answerable
@@ -298,11 +309,15 @@ async def answer_report(
         # Answerable: cited answer, not the insufficient marker (a note on what the
         # evidence does not cover is fine). Unanswerable: any refusal.
         row["correct"] = (row["valid"] and not row["flagged"]) if q.answerable else row["refused"]
-        rows.append(row)
+        return row
+
+    rows = await asyncio.gather(*(ask(q) for q in questions))
 
     answerable = [r for r in rows if r["answerable"]]
     unanswerable = [r for r in rows if not r["answerable"]]
     called = [r for r in rows if r["model"] != "-"]
+    quoted = [verdict for r in answerable for verdict in r["quotes"]]
+    given = [verdict for verdict in quoted if verdict is not None]
     models: dict[str, int] = {}
     for r in called:
         models[r["model"]] = models.get(r["model"], 0) + 1
@@ -319,6 +334,10 @@ async def answer_report(
             sum(r["flagged"] for r in unanswerable) / len(unanswerable) if unanswerable else None
         ),
         "answerable_flagged": sum(r["flagged"] for r in answerable) / len(answerable),
+        # Of the cited evidence: how much came with a quote, and how many of those
+        # quotes are really in the transcript.
+        "citations_quoted": sum(v is not None for v in quoted) / len(quoted) if quoted else None,
+        "quotes_verified": sum(given) / len(given) if given else None,
         "mean_cost": statistics.mean(r["cost"] for r in called) if called else 0.0,
         "median_latency": statistics.median(r["latency"] for r in called) if called else 0.0,
         "models": models,
@@ -369,9 +388,9 @@ def markdown(
             "## Answers",
             "",
             "| Config | Evidence | Valid citations | Cites expected moment | Correct refusals "
-            "| Flagged insufficient (unanswerable / answerable) | Mean cost | Median latency "
-            "| Models used |",
-            "|---|---|---|---|---|---|---|---|---|",
+            "| Flagged insufficient (unanswerable / answerable) | Citations quoted "
+            "| Quotes verified | Mean cost | Median latency | Models used |",
+            "|---|---|---|---|---|---|---|---|---|---|---|",
         ]
         for summary, _ in answers:
             used = ", ".join(f"`{m}` x{n}" for m, n in sorted(summary["models"].items()))
@@ -380,6 +399,7 @@ def markdown(
                 f"| {pct(summary['answered_with_valid_citations'])} "
                 f"| {pct(summary['cites_expected_moment'])} | {pct(summary['correct_refusals'])} "
                 f"| {pct(summary['flagged_insufficient'])} / {pct(summary['answerable_flagged'])} "
+                f"| {pct(summary['citations_quoted'])} | {pct(summary['quotes_verified'])} "
                 f"| ${summary['mean_cost']:.5f} | {summary['median_latency']:.1f}s | {used} |"
             )
         for summary, rows in answers:

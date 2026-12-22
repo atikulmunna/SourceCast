@@ -34,6 +34,9 @@ class EvidenceCreate(BaseModel):
     end_time_sec: Decimal = Field(ge=0)
     relevance_score: Decimal | None = Field(default=None, ge=0, le=1)
     confidence_label: Literal["High", "Medium", "Low", "Insufficient"]
+    quote: str | None = Field(default=None, max_length=500)
+    quote_verified: bool | None = None
+    quote_start_sec: Decimal | None = Field(default=None, ge=0)
 
     @model_validator(mode="after")
     def validate_timestamp_range(self):

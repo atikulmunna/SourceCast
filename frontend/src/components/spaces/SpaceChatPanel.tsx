@@ -6,7 +6,7 @@ import { Loader2, MessageSquare, Plus, Send, Trash2 } from "lucide-react";
 import api from "@/lib/api";
 import { streamChatTurn } from "@/lib/chatSse";
 import { ChatMessage, ChatSession, getErrorMessage } from "@/lib/types";
-import { EvidenceHeader } from "@/components/evidence/EvidenceHeader";
+import { EvidenceCitation } from "@/components/evidence/EvidenceCitation";
 import { SaveInsightButton } from "@/components/insights/SaveInsightButton";
 
 interface SpaceChatPanelProps {
@@ -248,13 +248,13 @@ function ChatBubble({ message, spaceId }: { message: ChatMessage; spaceId: strin
         </div>
         {message.evidence.length > 0 && (
           <div className="mt-3 grid gap-2">
-            {message.evidence.map((item) => (
+            {message.evidence.map((item, index) => (
               <div
                 key={item.id}
                 className="rounded-lg p-3"
                 style={{ background: "var(--bg-secondary)", border: "1px solid var(--border)" }}
               >
-                <EvidenceHeader item={item} />
+                <EvidenceCitation item={item} number={index + 1} />
                 {item.source_title && <p className="text-xs font-medium mb-1">{item.source_title}</p>}
                 <div className="flex items-start gap-2">
                   <p className="text-xs leading-relaxed flex-1" style={{ color: "var(--text-secondary)" }}>{item.excerpt}</p>

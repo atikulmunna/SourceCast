@@ -34,6 +34,11 @@ class EvidenceHit(BaseModel):
     confidence_label: str
     navigation_url: str | None = None
     playback: Playback | None = None
+    # Words the model says it relied on, whether they are really in the chunk, and
+    # when they are spoken. None when the item was not cited.
+    quote: str | None = None
+    quote_verified: bool | None = None
+    quote_start_sec: Decimal | None = None
     # The whole chunk, for the model's prompt. Never serialized: API responses
     # and stored evidence keep the short excerpt.
     text: str | None = Field(default=None, exclude=True)

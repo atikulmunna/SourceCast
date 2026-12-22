@@ -104,3 +104,31 @@ async def test_compare_prompts_with_whole_chunks_but_returns_short_excerpts() ->
     evidence = response.sources[0].evidence[0]
     assert evidence.excerpt.endswith("...")
     assert "text" not in response.model_dump()["sources"][0]["evidence"][0]
+
+
+@pytest.mark.asyncio
+async def test_compare_puts_quotes_on_evidence_numbered_across_sources() -> None:
+    first_id, second_id = uuid.uuid4(), uuid.uuid4()
+
+    class QuotingProvider:
+        async def generate(self, messages):
+            return (
+                "Both agree [E1][E3].\n\nQUOTES:\n"
+                '[E1] "sleep comes first"\n[E3] "sleep is what matters"'
+            )
+
+    response = await ComparisonService(
+        uuid.uuid4(),
+        retrieval=Retrieval(
+            {
+                first_id: [hit(first_id, text="Sleep comes first."), hit(first_id)],
+                second_id: [hit(second_id, text="I think sleep is what matters.")],
+            }
+        ),
+        provider=QuotingProvider(),
+    ).compare("Sleep", [ComparisonSource(first_id, "A"), ComparisonSource(second_id, "B")])
+
+    assert response.answer == "Both agree [E1][E3]."
+    first, second = response.sources
+    assert [item.quote_verified for item in first.evidence] == [True, None]
+    assert [item.quote for item in second.evidence] == ["sleep is what matters"]
