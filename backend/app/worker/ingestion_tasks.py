@@ -28,6 +28,13 @@ from app.db.session import AsyncSessionLocal
 from app.models.ingestion_job import IngestionJob
 from app.models.source import Source
 from app.models.source_space import SourceSpace
+from app.models.statuses import (
+    WAITING_JOB_STATUSES,
+    IndexingStatus,
+    JobStatus,
+    SourceStatus,
+    TranscriptStatus,
+)
 from app.models.transcript_chunk import TranscriptChunk
 from app.models.transcript_segment import TranscriptSegment
 from app.services import (
@@ -45,7 +52,6 @@ from app.services import (
     youtube_caption_service,
 )
 from app.services.chunking_service import ChunkData
-from app.services.job_service import WAITING_JOB_STATUSES
 from app.services.transcription_service import TranscriptSegmentData
 
 logger = logging.getLogger(__name__)
@@ -80,7 +86,7 @@ async def _update_job(
     db: AsyncSession,
     job: IngestionJob,
     *,
-    status: str,
+    status: JobStatus,
     stage: str | None = None,
     progress: int = 0,
     current_step: str | None = None,
@@ -100,12 +106,12 @@ async def _update_job(
         job.error_code = error_code
     if error_message:
         job.error_message = error_message
-    if status == "COMPLETED":
+    if status == JobStatus.COMPLETED:
         job.completed_at = _now()
     await db.commit()
 
 
-async def _claim_job(db: AsyncSession, job: IngestionJob, *, status: str, stage: str) -> bool:
+async def _claim_job(db: AsyncSession, job: IngestionJob, *, status: JobStatus, stage: str) -> bool:
     """Atomically move a waiting job into its first running stage.
 
     The cancel endpoint uses the same guard (status still PENDING or QUEUED), so a
@@ -148,12 +154,12 @@ async def _record_failure(
     await db.refresh(job)
     await db.refresh(source)
 
-    source.status = "FAILED"
+    source.status = SourceStatus.FAILED
     job.retry_count = (job.retry_count or 0) + 1
     await _update_job(
         db,
         job,
-        status="FAILED",
+        status=JobStatus.FAILED,
         stage=job.stage,
         error_code=getattr(exc, "error_code", "INGESTION_ERROR"),
         error_message=str(exc)[:500],
@@ -210,8 +216,8 @@ async def _reset_source_outputs(db: AsyncSession, source: Source) -> None:
 
     await db.execute(delete(TranscriptChunk).where(TranscriptChunk.source_id == source.id))
     await db.execute(delete(TranscriptSegment).where(TranscriptSegment.source_id == source.id))
-    source.transcript_status = "NOT_STARTED"
-    source.indexing_status = "NOT_STARTED"
+    source.transcript_status = TranscriptStatus.NOT_STARTED
+    source.indexing_status = IndexingStatus.NOT_STARTED
     await db.commit()
 
 
@@ -222,7 +228,7 @@ async def _fetch_caption_segments(
     await _update_job(
         run.db,
         run.job,
-        status="TRANSCRIBING",
+        status=JobStatus.TRANSCRIBING,
         stage="transcription",
         progress=10,
         current_step="Checking YouTube captions…",
@@ -245,7 +251,7 @@ async def _fetch_caption_segments(
     segments = await _with_heartbeat(run, extract())
     if segments:
         source_limits.check_duration(float(max(segment.end_time_sec for segment in segments)))
-        run.source.transcript_status = "TRANSCRIBED"
+        run.source.transcript_status = TranscriptStatus.TRANSCRIBED
         await run.db.commit()
     return segments
 
@@ -254,7 +260,7 @@ async def _download_audio(run: _Run) -> None:
     await _update_job(
         run.db,
         run.job,
-        status="DOWNLOADING",
+        status=JobStatus.DOWNLOADING,
         stage="download",
         progress=5,
         current_step="Downloading audio…",
@@ -275,7 +281,7 @@ async def _transcribe_audio(run: _Run, language: str | None) -> list[TranscriptS
     await _update_job(
         run.db,
         run.job,
-        status="TRANSCRIBING",
+        status=JobStatus.TRANSCRIBING,
         stage="transcription",
         progress=TRANSCRIBE_PROGRESS_START,
         current_step="Preparing audio…",
@@ -306,7 +312,7 @@ async def _transcribe_audio(run: _Run, language: str | None) -> list[TranscriptS
             await _update_job(
                 run.db,
                 run.job,
-                status="TRANSCRIBING",
+                status=JobStatus.TRANSCRIBING,
                 stage="transcription",
                 progress=TRANSCRIBE_PROGRESS_START + span * chunk.index // len(chunks),
                 current_step=f"Transcribing part {chunk.index + 1} of {len(chunks)}…",
@@ -319,7 +325,7 @@ async def _transcribe_audio(run: _Run, language: str | None) -> list[TranscriptS
 
     if not segments:
         raise RuntimeError("Transcription found no speech in the audio")
-    run.source.transcript_status = "TRANSCRIBED"
+    run.source.transcript_status = TranscriptStatus.TRANSCRIBED
     await run.db.commit()
     return transcription_service.renumber(segments)
 
@@ -328,7 +334,7 @@ async def _save_segments(run: _Run, segments: list[TranscriptSegmentData]) -> No
     await _update_job(
         run.db,
         run.job,
-        status="SEGMENTING",
+        status=JobStatus.SEGMENTING,
         stage="segmentation",
         progress=65,
         current_step=f"Saving {len(segments)} transcript segments…",
@@ -353,7 +359,7 @@ async def _save_chunks(run: _Run, segments: list[TranscriptSegmentData]) -> list
     await _update_job(
         run.db,
         run.job,
-        status="CHUNKING",
+        status=JobStatus.CHUNKING,
         stage="chunking",
         progress=75,
         current_step="Merging segments into chunks…",
@@ -391,7 +397,7 @@ async def _embed_and_index(run: _Run, chunk_count: int) -> None:
     await _update_job(
         run.db,
         run.job,
-        status="EMBEDDING",
+        status=JobStatus.EMBEDDING,
         stage="embedding",
         progress=80,
         current_step=f"Generating embeddings for {chunk_count} chunks…",
@@ -430,7 +436,7 @@ async def _embed_and_index(run: _Run, chunk_count: int) -> None:
     await _update_job(
         run.db,
         run.job,
-        status="INDEXING",
+        status=JobStatus.INDEXING,
         stage="indexing",
         progress=87,
         current_step=f"Uploading {len(points)} vectors to Qdrant…",
@@ -442,7 +448,7 @@ async def _embed_and_index(run: _Run, chunk_count: int) -> None:
         c.vector_collection = collection_name
     await run.db.commit()
 
-    run.source.indexing_status = "INDEXED"
+    run.source.indexing_status = IndexingStatus.INDEXED
     await run.db.commit()
     logger.info("Indexed %d vectors for source %s", len(points), run.source.id)
 
@@ -451,7 +457,7 @@ async def _clean_up_audio(run: _Run) -> None:
     await _update_job(
         run.db,
         run.job,
-        status="CLEANING_UP",
+        status=JobStatus.CLEANING_UP,
         stage="cleanup",
         progress=90,
         current_step="Cleaning up temporary audio…",
@@ -467,12 +473,12 @@ async def _clean_up_audio(run: _Run) -> None:
 
 
 async def _complete(run: _Run, *, segment_count: int, chunk_count: int) -> None:
-    run.source.status = "READY"
+    run.source.status = SourceStatus.READY
     await run.db.commit()
     await _update_job(
         run.db,
         run.job,
-        status="COMPLETED",
+        status=JobStatus.COMPLETED,
         stage="completed",
         progress=100,
         current_step=f"Ready: {chunk_count} chunks created.",
@@ -488,7 +494,7 @@ async def _complete(run: _Run, *, segment_count: int, chunk_count: int) -> None:
 async def _run_pipeline(run: _Run, *, uses_captions: bool) -> None:
     # Again here: the address a host resolves to can change after it was added.
     await url_guard.check_public_url(run.source.source_url)
-    run.source.status = "PROCESSING"
+    run.source.status = SourceStatus.PROCESSING
     await _reset_source_outputs(run.db, run.source)  # commits
 
     # Use the source language if set, otherwise let transcription auto-detect.
@@ -531,7 +537,7 @@ async def ingest_source(
             await _update_job(
                 db,
                 job,
-                status="FAILED",
+                status=JobStatus.FAILED,
                 error_code="SOURCE_NOT_FOUND",
                 error_message=f"Source {source_id} not found",
             )
@@ -541,7 +547,7 @@ async def ingest_source(
         claimed = await _claim_job(
             db,
             job,
-            status="TRANSCRIBING" if uses_captions else "DOWNLOADING",
+            status=JobStatus.TRANSCRIBING if uses_captions else JobStatus.DOWNLOADING,
             stage="transcription" if uses_captions else "download",
         )
         if not claimed:

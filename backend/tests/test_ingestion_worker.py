@@ -8,10 +8,10 @@ import pytest
 from app.models.ingestion_job import IngestionJob
 from app.models.source import Source
 from app.models.source_space import SourceSpace
+from app.models.statuses import WAITING_JOB_STATUSES
 from app.models.transcript_chunk import TranscriptChunk
 from app.services.audio_prep_service import AudioChunk
 from app.services.chunking_service import ChunkData
-from app.services.job_service import WAITING_JOB_STATUSES
 from app.services.transcription_service import TranscriptSegmentData
 from app.worker import ingestion_tasks
 

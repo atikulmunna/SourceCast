@@ -7,6 +7,8 @@ from datetime import datetime
 
 from pydantic import BaseModel, computed_field
 
+from app.models.statuses import RETRYABLE_JOB_STATUSES, JobStatus
+
 # ── Job read schema ────────────────────────────────────────────────────────────
 
 
@@ -16,7 +18,7 @@ class JobOut(BaseModel):
     id: uuid.UUID
     source_id: uuid.UUID | None
     job_type: str
-    status: str
+    status: JobStatus
     stage: str | None
     progress: int
     current_step: str | None
@@ -34,5 +36,5 @@ class JobOut(BaseModel):
     @computed_field
     @property
     def is_retryable(self) -> bool:
-        return self.status in ("FAILED", "STALE") and self.retry_count < self.max_retries
+        return self.status in RETRYABLE_JOB_STATUSES and self.retry_count < self.max_retries
 

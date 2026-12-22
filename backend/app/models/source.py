@@ -6,6 +6,7 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
+from app.models.statuses import IndexingStatus, SourceStatus, TranscriptStatus
 
 
 def utcnow() -> datetime:
@@ -36,11 +37,13 @@ class Source(Base):
     language: Mapped[str] = mapped_column(String(20), nullable=False, default="auto")
 
     # Status
-    status: Mapped[str] = mapped_column(String(40), nullable=False, default="PENDING")
+    status: Mapped[str] = mapped_column(String(40), nullable=False, default=SourceStatus.PENDING)
     transcript_status: Mapped[str] = mapped_column(
-        String(40), nullable=False, default="NOT_STARTED"
+        String(40), nullable=False, default=TranscriptStatus.NOT_STARTED
     )
-    indexing_status: Mapped[str] = mapped_column(String(40), nullable=False, default="NOT_STARTED")
+    indexing_status: Mapped[str] = mapped_column(
+        String(40), nullable=False, default=IndexingStatus.NOT_STARTED
+    )
 
     # Audio storage
     audio_file_url: Mapped[str | None] = mapped_column(Text, nullable=True)

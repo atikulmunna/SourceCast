@@ -24,8 +24,14 @@ from app.core.exceptions import (
 )
 from app.models.ingestion_job import IngestionJob
 from app.models.source import Source
+from app.models.statuses import (
+    RETRYABLE_JOB_STATUSES,
+    WAITING_JOB_STATUSES,
+    JobStatus,
+    SourceStatus,
+)
 from app.schemas.jobs import JobOut
-from app.services.job_service import WAITING_JOB_STATUSES, mark_stale_if_needed
+from app.services.job_service import mark_stale_if_needed
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
 
@@ -58,7 +64,7 @@ async def retry_job(
 
     job = await _get_owned_job(db, job_id, current_user.id)
 
-    if job.status not in ("FAILED", "STALE"):
+    if job.status not in RETRYABLE_JOB_STATUSES:
         from fastapi import HTTPException
 
         raise HTTPException(
@@ -76,7 +82,7 @@ async def retry_job(
     # Commit QUEUED before enqueueing. The worker only claims waiting jobs, so a
     # fast worker must never see the old FAILED or STALE status and skip the retry.
     now = datetime.now(timezone.utc)
-    job.status = "QUEUED"
+    job.status = JobStatus.QUEUED
     job.stage = "queue"
     job.progress = 1
     job.current_step = "Waiting for the worker to start processing..."
@@ -98,7 +104,7 @@ async def retry_job(
     except Exception as exc:
         # Nothing reached the queue: do not leave the job QUEUED forever. It stays
         # retryable because retry_count is unchanged.
-        job.status = "FAILED"
+        job.status = JobStatus.FAILED
         job.error_code = "QUEUE_UNAVAILABLE"
         job.error_message = str(exc)[:300]
         await db.commit()
@@ -127,7 +133,7 @@ async def cancel_job(
     result = await db.execute(
         update(IngestionJob)
         .where(IngestionJob.id == job.id, IngestionJob.status.in_(WAITING_JOB_STATUSES))
-        .values(status="CANCELLED", current_step="Cancelled before processing started")
+        .values(status=JobStatus.CANCELLED, current_step="Cancelled before processing started")
         .execution_options(synchronize_session=False)
     )
     if result.rowcount != 1:
@@ -139,7 +145,7 @@ async def cancel_job(
 
     if job.source_id:
         await db.execute(
-            update(Source).where(Source.id == job.source_id).values(status="CANCELLED")
+            update(Source).where(Source.id == job.source_id).values(status=SourceStatus.CANCELLED)
         )
     await db.commit()
     await db.refresh(job)

@@ -7,28 +7,11 @@ from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
+from app.models.statuses import RETRYABLE_JOB_STATUSES, TERMINAL_JOB_STATUSES, JobStatus
 
 
 def utcnow() -> datetime:
     return datetime.now(timezone.utc)
-
-
-# Valid status values per SRS §15.1
-JOB_STATUSES = (
-    "PENDING",
-    "QUEUED",
-    "DOWNLOADING",
-    "TRANSCRIBING",
-    "SEGMENTING",
-    "CHUNKING",
-    "EMBEDDING",
-    "INDEXING",
-    "CLEANING_UP",
-    "COMPLETED",
-    "FAILED",
-    "STALE",
-    "CANCELLED",
-)
 
 
 class IngestionJob(Base):
@@ -60,7 +43,9 @@ class IngestionJob(Base):
     worker_task_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
     # ── Lifecycle ────────────────────────────────────────────────────────────
-    status: Mapped[str] = mapped_column(String(40), nullable=False, default="PENDING", index=True)
+    status: Mapped[str] = mapped_column(
+        String(40), nullable=False, default=JobStatus.PENDING, index=True
+    )
     # Current named stage, e.g. "transcription", "embedding"
     stage: Mapped[str | None] = mapped_column(String(80), nullable=True)
     # 0 to 100
@@ -96,11 +81,11 @@ class IngestionJob(Base):
 
     @property
     def is_terminal(self) -> bool:
-        return self.status in ("COMPLETED", "FAILED", "STALE", "CANCELLED")
+        return self.status in TERMINAL_JOB_STATUSES
 
     @property
     def is_retryable(self) -> bool:
-        return self.status in ("FAILED", "STALE") and self.retry_count < self.max_retries
+        return self.status in RETRYABLE_JOB_STATUSES and self.retry_count < self.max_retries
 
     def __repr__(self) -> str:
         return f"<IngestionJob id={self.id} status={self.status} progress={self.progress}%>"

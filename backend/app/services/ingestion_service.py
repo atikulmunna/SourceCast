@@ -28,6 +28,7 @@ from app.models.ingestion_job import IngestionJob
 from app.models.knowledge_space import KnowledgeSpace
 from app.models.source import Source
 from app.models.source_space import SourceSpace
+from app.models.statuses import JobStatus, SourceStatus
 from app.services import quota_service
 from app.services.source_preview_service import preview_source
 
@@ -108,7 +109,7 @@ async def create_source_and_enqueue(
         duration_sec=preview.duration_sec,
         publish_date=preview.publish_date,
         language=language or preview.language or "auto",
-        status="PENDING",
+        status=SourceStatus.PENDING,
         audio_storage_policy=audio_storage_policy,
     )
     db.add(source)
@@ -131,7 +132,7 @@ async def create_source_and_enqueue(
         user_id=user_id,
         source_id=source.id,
         job_type="SOURCE_INGESTION",
-        status="QUEUED",
+        status=JobStatus.QUEUED,
         stage="queue",
         progress=1,
         current_step="Waiting for the worker to start processing...",
@@ -155,7 +156,7 @@ async def create_source_and_enqueue(
     except Exception as exc:
         # Redis unavailable: mark job as failed so UI can retry later
         logger.error("Failed to enqueue job %s: %s", job.id, exc)
-        job.status = "FAILED"
+        job.status = JobStatus.FAILED
         job.error_code = "QUEUE_UNAVAILABLE"
         job.error_message = str(exc)[:300]
         await db.commit()

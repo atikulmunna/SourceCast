@@ -10,27 +10,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.models.ingestion_job import IngestionJob
 from app.models.source import Source
-
-# A job can be claimed by the worker or cancelled only while it is still waiting.
-# Both use this guard in an atomic UPDATE, so whichever commits first wins.
-WAITING_JOB_STATUSES = ("PENDING", "QUEUED")
-
-ACTIVE_JOB_STATUSES = {
-    "DOWNLOADING",
-    "TRANSCRIBING",
-    "SEGMENTING",
-    "CHUNKING",
-    "EMBEDDING",
-    "INDEXING",
-    "CLEANING_UP",
-}
+from app.models.statuses import (
+    ACTIVE_JOB_STATUSES,
+    IN_PROGRESS_SOURCE_STATUSES,
+    JobStatus,
+    SourceStatus,
+)
 
 STALE_ERROR_CODE = "WORKER_HEARTBEAT_EXPIRED"
 STALE_ERROR_MESSAGE = "Worker heartbeat expired. Retry the job to continue processing."
 STALE_CURRENT_STEP = "Worker heartbeat expired"
-
-# The frontend keeps polling a source list while any source is in one of these.
-_IN_PROGRESS_SOURCE_STATUSES = ("PENDING", "PROCESSING")
 
 
 def _stale_after(stale_after_seconds: int | None) -> timedelta:
@@ -48,8 +37,8 @@ async def _fail_in_progress_sources(db: AsyncSession, source_ids: Iterable[uuid.
         return
     await db.execute(
         update(Source)
-        .where(Source.id.in_(ids), Source.status.in_(_IN_PROGRESS_SOURCE_STATUSES))
-        .values(status="FAILED")
+        .where(Source.id.in_(ids), Source.status.in_(IN_PROGRESS_SOURCE_STATUSES))
+        .values(status=SourceStatus.FAILED)
         .execution_options(synchronize_session=False)
     )
 
@@ -70,7 +59,7 @@ async def mark_stale_if_needed(
     if datetime.now(timezone.utc) - last_seen <= _stale_after(stale_after_seconds):
         return False
 
-    job.status = "STALE"
+    job.status = JobStatus.STALE
     job.error_code = STALE_ERROR_CODE
     job.error_message = STALE_ERROR_MESSAGE
     job.current_step = STALE_CURRENT_STEP
@@ -96,9 +85,9 @@ async def sweep_stale_jobs(
     )
     result = await db.execute(
         update(IngestionJob)
-        .where(IngestionJob.status.in_(sorted(ACTIVE_JOB_STATUSES)), last_seen < cutoff)
+        .where(IngestionJob.status.in_(ACTIVE_JOB_STATUSES), last_seen < cutoff)
         .values(
-            status="STALE",
+            status=JobStatus.STALE,
             error_code=STALE_ERROR_CODE,
             error_message=STALE_ERROR_MESSAGE,
             current_step=STALE_CURRENT_STEP,

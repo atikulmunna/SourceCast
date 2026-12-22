@@ -3,6 +3,8 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field
 
+from app.models.statuses import IndexingStatus, JobStatus, SourceStatus, TranscriptStatus
+
 # ── Ingestion request ─────────────────────────────────────────────────────────
 
 
@@ -28,9 +30,9 @@ class SourceOut(BaseModel):
     thumbnail_url: str | None
     duration_sec: int | None
     language: str
-    status: str
-    transcript_status: str
-    indexing_status: str
+    status: SourceStatus
+    transcript_status: TranscriptStatus
+    indexing_status: IndexingStatus
     audio_storage_policy: str
     created_at: datetime
     updated_at: datetime
@@ -42,7 +44,7 @@ class SourceOut(BaseModel):
 class SourceIngestResponse(BaseModel):
     source: SourceOut
     job_id: uuid.UUID
-    job_status: str
+    job_status: JobStatus
 
 
 # ── Preview request ────────────────────────────────────────────────────────────
