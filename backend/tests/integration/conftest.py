@@ -11,7 +11,7 @@ import pytest
 
 from app.core.config import settings
 from app.db.session import engine
-from app.services import qdrant_service
+from app.services import qdrant_service, queue_service
 
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 
@@ -43,6 +43,7 @@ async def _reset_clients_after_test():
     """Drop pooled connections so the next test's event loop starts clean."""
     yield
     await engine.dispose()
+    await queue_service.close_queue()
     if qdrant_service._client is not None:
         await qdrant_service._client.close()
         qdrant_service._client = None

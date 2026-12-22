@@ -15,21 +15,17 @@ from __future__ import annotations
 import logging
 import uuid
 from datetime import datetime, timezone
-from pathlib import Path
 
-from arq import create_pool
-from arq.connections import RedisSettings
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import settings
 from app.core.exceptions import ConflictException, NotFoundException
 from app.models.ingestion_job import IngestionJob
 from app.models.knowledge_space import KnowledgeSpace
 from app.models.source import Source
 from app.models.source_space import SourceSpace
 from app.models.statuses import JobStatus, SourceStatus
-from app.services import quota_service
+from app.services import queue_service, quota_service, source_service
 from app.services.source_preview_service import preview_source
 
 logger = logging.getLogger(__name__)
@@ -90,7 +86,10 @@ async def create_source_and_enqueue(
                 "Find it in your library or delete it before re-ingesting."
             )
 
-        await _delete_orphan_source(db, existing_source)
+        # Left without a space by an earlier version, which kept the sources of a
+        # deleted space. It would block adding the same link again.
+        logger.info("Deleting orphan source %s before re-ingestion", existing_source.id)
+        await source_service.delete_source(db, existing_source)
 
     # ── Daily quota ───────────────────────────────────────────────────────────
     # After the duplicate guard, so re-adding a source the user already has
@@ -145,14 +144,7 @@ async def create_source_and_enqueue(
 
     # ── Enqueue arq task ──────────────────────────────────────────────────────
     try:
-        redis = await create_pool(RedisSettings.from_dsn(settings.REDIS_URL))
-        arq_job = await redis.enqueue_job(
-            "ingest_source",
-            str(job.id),
-            str(source.id),
-            str(user_id),
-        )
-        await redis.aclose()
+        task_id = await queue_service.enqueue_ingestion(job.id, source.id, user_id)
     except Exception as exc:
         # Redis unavailable: mark job as failed so UI can retry later
         logger.error("Failed to enqueue job %s: %s", job.id, exc)
@@ -164,7 +156,7 @@ async def create_source_and_enqueue(
 
     # Only the task ID changes here, so a worker that already claimed the job
     # keeps its status.
-    job.worker_task_id = arq_job.job_id if arq_job else None
+    job.worker_task_id = task_id
     await db.commit()
     await db.refresh(job)
     logger.info(
@@ -174,31 +166,3 @@ async def create_source_and_enqueue(
         source.id,
     )
     return source, job
-
-
-async def _delete_orphan_source(db: AsyncSession, source: Source) -> None:
-    """
-    Remove a user-owned source that is no longer attached to any workspace.
-
-    This can happen when a workspace is deleted: the SourceSpace rows cascade
-    away, but the user-level source row still exists and would otherwise block
-    re-ingestion through the canonical URL uniqueness guard.
-    """
-    if source.audio_file_url:
-        try:
-            from app.services.audio_service import delete_audio
-
-            await delete_audio(Path(source.audio_file_url))
-        except Exception as exc:
-            logger.warning("Audio cleanup failed for orphan source %s: %s", source.id, exc)
-
-    try:
-        from app.services.source_vectors import delete_source_vectors
-
-        await delete_source_vectors(db, source.id)
-    except Exception as exc:
-        logger.warning("Vector cleanup failed for orphan source %s: %s", source.id, exc)
-
-    logger.info("Deleting orphan source %s before re-ingestion", source.id)
-    await db.delete(source)
-    await db.flush()

@@ -27,6 +27,9 @@ class FakeDB:
     async def delete(self, value):
         self.deleted.append(value)
 
+    async def flush(self):
+        return None
+
     async def commit(self):
         self.commits += 1
 

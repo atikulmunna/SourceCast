@@ -3,7 +3,7 @@ from fastapi import APIRouter, Cookie, Request, Response, status
 from app.api.deps import CurrentUser, DBDep
 from app.api.rate_limit import check_auth_attempt
 from app.core.config import settings
-from app.core.exceptions import ForbiddenException
+from app.core.exceptions import CredentialsException, ForbiddenException
 from app.schemas.auth import AuthResponse, LoginRequest, RegisterRequest, TokenResponse, UserOut
 from app.services.auth_service import AuthService
 
@@ -84,8 +84,6 @@ async def refresh_token(
     Rotate refresh token and issue a new access token.
     Refresh token is read from the HttpOnly cookie.
     """
-    from app.core.exceptions import CredentialsException
-
     if not sourcecast_refresh:
         raise CredentialsException("No refresh token cookie found")
 

@@ -67,18 +67,18 @@ class FakeDB:
             value.updated_at = now
 
 
-class Redis:
-    def __init__(self, should_fail: bool = False):
-        self.should_fail = should_fail
-        self.closed = False
+def stub_queue(monkeypatch, on_enqueue=None) -> list:
+    """Stand in for the queue; returns the arguments of every job put on it."""
+    queued = []
 
-    async def enqueue_job(self, *args):
-        if self.should_fail:
-            raise RuntimeError("queue unavailable")
-        return SimpleNamespace(job_id="arq-job-1")
+    async def enqueue(*args):
+        if on_enqueue:
+            on_enqueue()
+        queued.append(args)
+        return "arq-job-1"
 
-    async def aclose(self):
-        self.closed = True
+    monkeypatch.setattr(ingestion_service.queue_service, "enqueue_ingestion", enqueue)
+    return queued
 
 
 def preview() -> SourcePreviewResponse:
@@ -124,18 +124,14 @@ def existing_source(user_id: uuid.UUID) -> Source:
 @pytest.mark.asyncio
 async def test_create_source_enqueues_worker_job(monkeypatch: pytest.MonkeyPatch) -> None:
     user_id = uuid.uuid4()
-    redis = Redis()
     db = FakeDB(owned_space(user_id), None)
+    queued = stub_queue(monkeypatch)
     monkeypatch.setattr(ingestion_service, "preview_source", lambda *args: preview())
 
     async def fake_preview(*args):
         return preview()
 
-    async def fake_pool(*args):
-        return redis
-
     monkeypatch.setattr(ingestion_service, "preview_source", fake_preview)
-    monkeypatch.setattr(ingestion_service, "create_pool", fake_pool)
 
     source, job = await ingestion_service.create_source_and_enqueue(
         db=db,
@@ -153,7 +149,7 @@ async def test_create_source_enqueues_worker_job(monkeypatch: pytest.MonkeyPatch
     assert job.heartbeat_at is not None
     assert job.error_code is None
     assert job.error_message is None
-    assert redis.closed is True
+    assert queued == [(job.id, source.id, user_id)]
     # The quota row is written in the same transaction as the source.
     [usage] = [value for value in db.added if isinstance(value, IngestionUsage)]
     assert (usage.user_id, usage.source_id, usage.audio_seconds) == (user_id, source.id, 60)
@@ -170,11 +166,11 @@ async def test_create_source_marks_job_failed_when_queue_is_unavailable(
     async def fake_preview(*args):
         return preview()
 
-    async def fake_pool(*args):
+    def unavailable():
         raise RuntimeError("queue unavailable")
 
     monkeypatch.setattr(ingestion_service, "preview_source", fake_preview)
-    monkeypatch.setattr(ingestion_service, "create_pool", fake_pool)
+    stub_queue(monkeypatch, unavailable)
 
     _, job = await ingestion_service.create_source_and_enqueue(
         db=db,
@@ -217,21 +213,17 @@ async def test_create_source_deletes_orphan_duplicate_before_reingesting(
 ) -> None:
     user_id = uuid.uuid4()
     orphan = existing_source(user_id)
-    redis = Redis()
     db = FakeDB(owned_space(user_id), orphan, None)
+    stub_queue(monkeypatch)
     deleted_vectors = []
 
     async def fake_preview(*args):
         return preview()
 
-    async def fake_pool(*args):
-        return redis
-
     async def fake_delete_vectors(db, source_id):
         deleted_vectors.append(source_id)
 
     monkeypatch.setattr(ingestion_service, "preview_source", fake_preview)
-    monkeypatch.setattr(ingestion_service, "create_pool", fake_pool)
     monkeypatch.setattr(
         "app.services.source_vectors.delete_source_vectors",
         fake_delete_vectors,
@@ -272,19 +264,15 @@ async def test_create_source_commits_queued_job_before_enqueueing(
     db.commit = commit_and_record
     seen_at_enqueue = []
 
-    class RecordingRedis(Redis):
-        async def enqueue_job(self, *args):
-            seen_at_enqueue.append(committed_statuses[-1] if committed_statuses else None)
-            return await super().enqueue_job(*args)
+    stub_queue(
+        monkeypatch,
+        lambda: seen_at_enqueue.append(committed_statuses[-1] if committed_statuses else None),
+    )
 
     async def fake_preview(*args):
         return preview()
 
-    async def fake_pool(*args):
-        return RecordingRedis()
-
     monkeypatch.setattr(ingestion_service, "preview_source", fake_preview)
-    monkeypatch.setattr(ingestion_service, "create_pool", fake_pool)
 
     _, job = await ingestion_service.create_source_and_enqueue(
         db=db,

@@ -1,11 +1,13 @@
-import logging
 import uuid
 
 from fastapi import APIRouter, Query, status
 from sqlalchemy import func, select
 
 from app.api.deps import CurrentUser, DBDep
+from app.core.exceptions import ForbiddenException, NotFoundException
 from app.models.source import Source
+from app.models.source_space import SourceSpace
+from app.models.transcript_segment import TranscriptSegment
 from app.schemas.sources import (
     SourceCreateRequest,
     SourceIngestResponse,
@@ -13,10 +15,10 @@ from app.schemas.sources import (
     SourcePreviewRequest,
     SourcePreviewResponse,
 )
+from app.schemas.transcript import TranscriptPageResponse, TranscriptSegmentOut
+from app.services import source_service
 from app.services.ingestion_service import create_source_and_enqueue
 from app.services.source_preview_service import preview_source
-
-logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/sources", tags=["sources"])
 
@@ -80,8 +82,6 @@ async def list_sources(
     Optionally filter by space_id.
     """
     if space_id:
-        from app.models.source_space import SourceSpace
-
         result = await db.execute(
             select(Source)
             .join(SourceSpace, SourceSpace.source_id == Source.id)
@@ -124,28 +124,8 @@ async def delete_source(
     db: DBDep,
 ) -> None:
     """Delete a source and all associated data (segments, chunks, vectors, audio)."""
-    from pathlib import Path
-
-    from app.services.audio_service import delete_audio
-
     source = await _get_owned_source(db, source_id, current_user.id)
-
-    # Best-effort audio cleanup before row deletion
-    if source.audio_file_url:
-        try:
-            await delete_audio(Path(source.audio_file_url))
-        except Exception:
-            pass  # Don't block deletion on cleanup failure
-
-    # Delete Qdrant vectors for this source (best-effort)
-    try:
-        from app.services.source_vectors import delete_source_vectors
-
-        await delete_source_vectors(db, source.id)
-    except Exception as exc:
-        logger.warning("Qdrant cleanup failed for source %s: %s", source_id, exc)
-
-    await db.delete(source)  # cascades to segments, chunks, jobs, source_spaces
+    await source_service.delete_source(db, source)
     await db.commit()
 
 
@@ -165,9 +145,6 @@ async def get_transcript(
     Paginated transcript viewer.
     Optional `search` does a case-insensitive substring match on segment text.
     """
-    from app.models.transcript_segment import TranscriptSegment
-    from app.schemas.transcript import TranscriptPageResponse, TranscriptSegmentOut
-
     await _get_owned_source(db, source_id, current_user.id)
 
     base_q = select(TranscriptSegment).where(TranscriptSegment.source_id == source_id)
@@ -201,9 +178,6 @@ async def get_transcript_range(
     end_time_sec: float = Query(..., ge=0),
 ) -> dict:
     """Return all transcript segments within a timestamp range."""
-    from app.models.transcript_segment import TranscriptSegment
-    from app.schemas.transcript import TranscriptSegmentOut
-
     await _get_owned_source(db, source_id, current_user.id)
 
     result = await db.execute(
@@ -227,8 +201,6 @@ async def _get_owned_source(
     source_id: uuid.UUID,
     user_id: uuid.UUID,
 ) -> Source:
-    from app.core.exceptions import ForbiddenException, NotFoundException
-
     result = await db.execute(select(Source).where(Source.id == source_id))
     source = result.scalar_one_or_none()
     if not source:

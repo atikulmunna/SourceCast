@@ -9,11 +9,13 @@ from app.api.v1 import auth, briefs, chat, compare, insights, jobs, qa, sources,
 from app.core.config import settings
 from app.services import health_service
 from app.services.openrouter_client import close_openrouter_client
+from app.services.queue_service import close_queue
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     yield
+    await close_queue()
     await close_openrouter_client()
 
 

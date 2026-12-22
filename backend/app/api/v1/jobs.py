@@ -11,7 +11,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, status
+from fastapi import APIRouter
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -31,6 +31,7 @@ from app.models.statuses import (
     SourceStatus,
 )
 from app.schemas.jobs import JobOut
+from app.services import queue_service
 from app.services.job_service import mark_stale_if_needed
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
@@ -57,27 +58,14 @@ async def retry_job(
     db: DBDep,
 ) -> JobOut:
     """Re-enqueue a failed, retryable job."""
-    from arq import create_pool
-    from arq.connections import RedisSettings
-
-    from app.core.config import settings
-
     job = await _get_owned_job(db, job_id, current_user.id)
 
     if job.status not in RETRYABLE_JOB_STATUSES:
-        from fastapi import HTTPException
-
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=f"Job is {job.status}, not FAILED/STALE, so it cannot be retried.",
+        raise ConflictException(
+            f"Job is {job.status}, not FAILED/STALE, so it cannot be retried."
         )
     if job.retry_count >= job.max_retries:
-        from fastapi import HTTPException
-
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=f"Job has exceeded max retries ({job.max_retries}).",
-        )
+        raise ConflictException(f"Job has exceeded max retries ({job.max_retries}).")
 
     # Commit QUEUED before enqueueing. The worker only claims waiting jobs, so a
     # fast worker must never see the old FAILED or STALE status and skip the retry.
@@ -93,14 +81,7 @@ async def retry_job(
     await db.commit()
 
     try:
-        redis = await create_pool(RedisSettings.from_dsn(settings.REDIS_URL))
-        arq_job = await redis.enqueue_job(
-            "ingest_source",
-            str(job.id),
-            str(job.source_id),
-            str(current_user.id),
-        )
-        await redis.aclose()
+        task_id = await queue_service.enqueue_ingestion(job.id, job.source_id, current_user.id)
     except Exception as exc:
         # Nothing reached the queue: do not leave the job QUEUED forever. It stays
         # retryable because retry_count is unchanged.
@@ -112,7 +93,7 @@ async def retry_job(
 
     # Only the task ID changes here, so a worker that already claimed the job
     # keeps its status.
-    job.worker_task_id = arq_job.job_id if arq_job else None
+    job.worker_task_id = task_id
     await db.commit()
     await db.refresh(job)
 
