@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import uuid
 from decimal import Decimal
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -11,6 +12,14 @@ class AskQuestionRequest(BaseModel):
     space_id: uuid.UUID | None = None
     source_ids: list[uuid.UUID] | None = None
     limit: int = Field(default=5, ge=1, le=12)
+
+
+class Playback(BaseModel):
+    """How the browser can play a source next to a citation. The start time comes
+    from the evidence itself."""
+
+    kind: Literal["youtube", "audio"]
+    url: str
 
 
 class EvidenceHit(BaseModel):
@@ -24,6 +33,7 @@ class EvidenceHit(BaseModel):
     score: float
     confidence_label: str
     navigation_url: str | None = None
+    playback: Playback | None = None
     # The whole chunk, for the model's prompt. Never serialized: API responses
     # and stored evidence keep the short excerpt.
     text: str | None = Field(default=None, exclude=True)

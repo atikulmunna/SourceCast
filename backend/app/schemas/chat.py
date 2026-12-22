@@ -5,6 +5,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
 
+from app.schemas.qa import Playback
+
 
 class ChatSessionCreate(BaseModel):
     space_id: uuid.UUID
@@ -48,6 +50,7 @@ class EvidenceOut(EvidenceCreate):
     user_id: uuid.UUID
     created_at: datetime
     navigation_url: str | None = None
+    playback: Playback | None = None
 
 
 class ChatMessageCreate(BaseModel):

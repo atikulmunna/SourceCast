@@ -25,6 +25,10 @@ from app.services.youtube_caption_service import extract_youtube_video_id
 # Duration threshold above which we show a long-content warning (2 hours)
 LONG_CONTENT_THRESHOLD_SEC = 7200
 
+# A URL path ending in one of these is a direct link to an audio file.
+AUDIO_EXTENSIONS = (".mp3", ".m4a", ".ogg", ".opus", ".wav", ".flac", ".aac")
+
+
 def _with_cookiefile(opts: dict[str, Any]) -> dict[str, Any]:
     """Attach a yt-dlp cookies file when configured for hosted extraction."""
     if settings.YTDLP_COOKIES_FILE:
@@ -82,8 +86,7 @@ def _detect_source_type(url: str, info: dict[str, Any]) -> str:
     if "youtube" in extractor or "youtu.be" in url:
         return "youtube"
     # Check if it looks like a direct audio file
-    audio_extensions = (".mp3", ".m4a", ".ogg", ".opus", ".wav", ".flac", ".aac")
-    if any(url.lower().endswith(ext) for ext in audio_extensions):
+    if url.lower().endswith(AUDIO_EXTENSIONS):
         return "audio"
     return "podcast"
 

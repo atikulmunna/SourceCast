@@ -1,9 +1,10 @@
 "use client";
 
 import { FormEvent, useState } from "react";
-import { Clock, ExternalLink, GitCompareArrows, Loader2 } from "lucide-react";
+import { GitCompareArrows, Loader2 } from "lucide-react";
 import api from "@/lib/api";
 import { ComparisonResponse, EvidenceHit, Source, getErrorMessage } from "@/lib/types";
+import { EvidenceHeader } from "@/components/evidence/EvidenceHeader";
 import { SaveInsightButton } from "@/components/insights/SaveInsightButton";
 
 export function SourceComparisonPanel({ sources, spaceId }: { sources: Source[]; spaceId: string }) {
@@ -139,30 +140,11 @@ export function SourceComparisonPanel({ sources, spaceId }: { sources: Source[];
 function EvidenceRow({ item, spaceId }: { item: EvidenceHit; spaceId: string }) {
   return (
     <div className="rounded-lg p-3" style={{ background: "var(--bg-secondary)", border: "1px solid var(--border)" }}>
-      <div className="flex items-center justify-between gap-2 mb-1 text-xs">
-        <span className="flex items-center gap-2" style={{ color: "var(--accent)" }}>
-          <span className="flex items-center gap-1">
-            <Clock size={12} />
-            {formatTimestamp(Number(item.start_time_sec))} - {formatTimestamp(Number(item.end_time_sec))}
-          </span>
-          {item.navigation_url && (
-            <a href={item.navigation_url} target="_blank" rel="noreferrer" title="Open source at timestamp" className="hover:opacity-80">
-              <ExternalLink size={12} />
-            </a>
-          )}
-        </span>
-        <span style={{ color: "var(--text-muted)" }}>{item.confidence_label}</span>
-      </div>
+      <EvidenceHeader item={item} />
       <div className="flex items-start gap-2">
         <p className="text-xs leading-relaxed flex-1" style={{ color: "var(--text-secondary)" }}>{item.excerpt}</p>
         <SaveInsightButton spaceId={spaceId} content={item.excerpt} title={item.source_title} sourceId={item.source_id} />
       </div>
     </div>
   );
-}
-
-function formatTimestamp(totalSeconds: number) {
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = Math.floor(totalSeconds % 60);
-  return `${minutes}:${seconds.toString().padStart(2, "0")}`;
 }

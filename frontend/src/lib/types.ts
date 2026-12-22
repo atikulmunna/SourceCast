@@ -111,6 +111,12 @@ export interface TranscriptPage {
   has_more: boolean;
 }
 
+/** How a citation can be played in the page; null when only a link is possible. */
+export interface Playback {
+  kind: "youtube" | "audio";
+  url: string;
+}
+
 export interface EvidenceHit {
   chunk_id: string;
   source_id: string;
@@ -122,6 +128,7 @@ export interface EvidenceHit {
   score: number;
   confidence_label: "High" | "Medium" | "Low" | string;
   navigation_url: string | null;
+  playback: Playback | null;
 }
 
 export interface AskQuestionResponse {
@@ -194,6 +201,7 @@ export interface ChatEvidence {
   confidence_label: "High" | "Medium" | "Low" | "Insufficient";
   created_at: string;
   navigation_url: string | null;
+  playback: Playback | null;
 }
 
 export interface ChatMessage {

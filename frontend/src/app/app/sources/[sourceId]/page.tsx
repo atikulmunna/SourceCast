@@ -23,6 +23,8 @@ import {
   getErrorMessage,
 } from "@/lib/types";
 import { syncDeletedSource } from "@/lib/sourceCache";
+import { formatTimestamp } from "@/lib/time";
+import { EvidenceHeader } from "@/components/evidence/EvidenceHeader";
 
 export default function SourceDetailPage() {
   const { sourceId } = useParams<{ sourceId: string }>();
@@ -299,34 +301,7 @@ export default function SourceDetailPage() {
                       border: "1px solid var(--border-subtle)",
                     }}
                   >
-                    <div className="flex items-center justify-between gap-2 mb-2">
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs font-medium" style={{ color: "var(--accent-strong)" }}>
-                          {formatTimestamp(Number(item.start_time_sec))} - {formatTimestamp(Number(item.end_time_sec))}
-                        </span>
-                        {item.navigation_url && (
-                          <a
-                            href={item.navigation_url}
-                            target="_blank"
-                            rel="noreferrer"
-                            title="Open source at timestamp"
-                            className="hover:opacity-80"
-                            style={{ color: "var(--accent-strong)" }}
-                          >
-                            <ExternalLink size={13} />
-                          </a>
-                        )}
-                      </div>
-                      <span
-                        className="rounded-full px-2 py-0.5 text-xs"
-                        style={{
-                          background: "rgba(60,60,67,0.08)",
-                          color: "var(--text-muted)",
-                        }}
-                      >
-                        {item.confidence_label}
-                      </span>
-                    </div>
+                    <EvidenceHeader item={item} />
                     <p className="line-clamp-5 text-xs leading-6" style={{ color: "var(--text-secondary)" }}>
                       {item.excerpt}
                     </p>
@@ -353,12 +328,6 @@ function TranscriptRow({ segment }: { segment: TranscriptSegment }) {
       </p>
     </div>
   );
-}
-
-function formatTimestamp(totalSeconds: number) {
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = Math.floor(totalSeconds % 60);
-  return `${minutes}:${seconds.toString().padStart(2, "0")}`;
 }
 
 function formatDuration(totalSeconds: number) {
