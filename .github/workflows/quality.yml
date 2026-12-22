@@ -15,26 +15,27 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           python-version: "3.13"
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
 
+      # --locked fails if uv.lock does not match pyproject.toml.
       - name: Install backend dependencies
         working-directory: backend
-        run: |
-          python -m pip install --upgrade pip
-          pip install -e ".[dev]"
+        run: uv sync --locked --extra dev
 
       - name: Lint backend
         working-directory: backend
-        run: python -m ruff check .
+        run: uv run --no-sync python -m ruff check .
 
       - name: Run backend tests
         working-directory: backend
         run: |
-          python -m pytest -m "not integration" --cov=app --cov-report=term-missing -q
-          python -m compileall app tests
+          uv run --no-sync python -m pytest -m "not integration" --cov=app --cov-report=term-missing -q
+          uv run --no-sync python -m compileall app tests
 
       - name: Set up Node
         uses: actions/setup-node@v4
@@ -74,21 +75,45 @@ jobs:
       - name: Start infrastructure
         run: docker compose up -d
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           python-version: "3.13"
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
 
+      # --locked fails if uv.lock does not match pyproject.toml.
       - name: Install backend dependencies
         working-directory: backend
-        run: |
-          python -m pip install --upgrade pip
-          pip install -e ".[dev]"
+        run: uv sync --locked --extra dev
 
       - name: Apply migrations
         working-directory: backend
-        run: python -m alembic upgrade head
+        run: uv run --no-sync python -m alembic upgrade head
 
       - name: Run integration tests
         working-directory: backend
-        run: python -m pytest -m integration -q
+        run: uv run --no-sync python -m pytest -m integration -q
+
+  images:
+    name: Docker Images
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # The same build as a deploy, so a broken Dockerfile shows up here first.
+      - name: Build the production images
+        working-directory: deploy/aws
+        env:
+          SOURCECAST_ENV_FILE: .env.example
+        run: docker compose build backend frontend
+
+      - name: Check that the backend image can start the API and the worker
+        working-directory: deploy/aws
+        env:
+          SOURCECAST_ENV_FILE: .env.example
+        run: |
+          docker compose run --rm --no-deps -e ENVIRONMENT=development backend sh -c \
+            'ffmpeg -version | head -1 && python -c "import app.main, app.worker.arq_settings" && python -m alembic heads'

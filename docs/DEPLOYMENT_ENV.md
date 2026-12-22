@@ -194,6 +194,10 @@ SourceCast tries YouTube captions before downloading audio. When captions are
 available, ingestion skips audio download and hosted transcription, which is
 faster and avoids many server-side bot checks.
 
+YouTube changes regularly break older versions of yt-dlp. Its version is fixed by
+`backend/uv.lock`; Dependabot proposes updates weekly. To update it at once, run
+`uv lock --upgrade-package yt-dlp` in `backend`, commit the lock file and deploy.
+
 Use this language preference list on both the web service and worker:
 
 ```env

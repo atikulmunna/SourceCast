@@ -148,7 +148,7 @@ Start here:
 
 ### Prerequisites
 
-- Python 3.11+
+- [uv](https://docs.astral.sh/uv/) (installs Python and the locked dependencies)
 - Node.js 20+
 - Docker Desktop
 - FFmpeg
@@ -163,9 +163,8 @@ docker compose up -d
 
 ```powershell
 cd backend
-python -m venv .venv
+uv sync --extra dev
 .\.venv\Scripts\Activate.ps1
-pip install -e ".[dev]"
 Copy-Item .env.example .env -Force
 alembic upgrade head
 uvicorn app.main:app --reload --port 8000
