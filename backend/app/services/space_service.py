@@ -1,11 +1,15 @@
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import exists, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.core.exceptions import ConflictException, ForbiddenException, NotFoundException
 from app.models.knowledge_space import KnowledgeSpace
+from app.models.source import Source
+from app.models.source_space import SourceSpace
 from app.schemas.spaces import SpaceCreate, SpaceOut, SpaceUpdate
+from app.services import source_service
 
 
 class SpaceService:
@@ -71,7 +75,26 @@ class SpaceService:
         return SpaceOut.model_validate(space)
 
     async def delete_space(self, user_id: uuid.UUID, space_id: uuid.UUID) -> None:
+        """Delete a space and the sources that are in no other space.
+
+        Such a source could not be reached any more, but its transcript and
+        vectors would stay.
+        """
         space = await self._get_owned_space(user_id, space_id)
+        elsewhere = aliased(SourceSpace)
+        result = await self.db.execute(
+            select(Source)
+            .join(SourceSpace, SourceSpace.source_id == Source.id)
+            .where(
+                SourceSpace.space_id == space_id,
+                Source.user_id == user_id,
+                ~exists().where(
+                    elsewhere.source_id == Source.id, elsewhere.space_id != space_id
+                ),
+            )
+        )
+        for source in result.scalars().all():
+            await source_service.delete_source(self.db, source)
         await self.db.delete(space)
         await self.db.commit()
 

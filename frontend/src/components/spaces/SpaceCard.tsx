@@ -17,7 +17,7 @@ export function SpaceCard({ space, onDeleted }: Props) {
 
   const handleDelete = async (e: React.MouseEvent) => {
     e.preventDefault();
-    if (!confirm(`Delete space "${space.name}"? This cannot be undone.`))
+    if (!confirm(`Delete space "${space.name}"? Its chats, briefs and saved insights are deleted too, and every source that is in no other space. This cannot be undone.`))
       return;
     setDeleting(true);
     try {
