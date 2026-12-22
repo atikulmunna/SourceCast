@@ -5,10 +5,10 @@ import pytest
 
 from app.core.exceptions import UpstreamServiceException
 from app.services.grounded_answer_service import (
-    GroundedAnswerService,
     NO_EVIDENCE_ANSWER,
-    confidence_label,
     SCORE_THRESHOLD,
+    GroundedAnswerService,
+    confidence_label,
     excerpt,
 )
 from app.services.retrieval_service import RetrievalResult
@@ -39,8 +39,8 @@ def hit(text: str = "Evidence text.") -> RetrievalResult:
         source_id=uuid.uuid4(),
         space_id=None,
         score=0.82,
-        start_time_sec=Decimal("10"),
-        end_time_sec=Decimal("20"),
+        start_time_sec=Decimal(10),
+        end_time_sec=Decimal(20),
         text=text,
         source_title="Interview",
     )

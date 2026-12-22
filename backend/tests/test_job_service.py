@@ -1,6 +1,6 @@
 import asyncio
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -52,7 +52,7 @@ def active_job(last_seen: datetime):
 @pytest.mark.asyncio
 async def test_mark_stale_if_needed_marks_expired_active_job() -> None:
     db = FakeDB()
-    job = active_job(datetime.now(timezone.utc) - timedelta(minutes=5))
+    job = active_job(datetime.now(UTC) - timedelta(minutes=5))
 
     changed = await mark_stale_if_needed(db, job, stale_after_seconds=60)
 
@@ -65,7 +65,7 @@ async def test_mark_stale_if_needed_marks_expired_active_job() -> None:
 @pytest.mark.asyncio
 async def test_mark_stale_if_needed_fails_the_source_still_in_progress() -> None:
     db = FakeDB()
-    job = active_job(datetime.now(timezone.utc) - timedelta(minutes=5))
+    job = active_job(datetime.now(UTC) - timedelta(minutes=5))
 
     await mark_stale_if_needed(db, job, stale_after_seconds=60)
 
@@ -81,7 +81,7 @@ async def test_mark_stale_if_needed_fails_the_source_still_in_progress() -> None
 @pytest.mark.asyncio
 async def test_mark_stale_if_needed_leaves_recent_job_active() -> None:
     db = FakeDB()
-    job = active_job(datetime.now(timezone.utc))
+    job = active_job(datetime.now(UTC))
 
     changed = await mark_stale_if_needed(db, job, stale_after_seconds=60)
 
@@ -95,7 +95,7 @@ async def test_mark_stale_if_needed_leaves_recent_job_active() -> None:
 @pytest.mark.parametrize("status", ["PENDING", "QUEUED"])
 async def test_mark_stale_if_needed_does_not_expire_waiting_jobs(status: str) -> None:
     db = FakeDB()
-    job = active_job(datetime.now(timezone.utc) - timedelta(hours=1))
+    job = active_job(datetime.now(UTC) - timedelta(hours=1))
     job.status = status
 
     changed = await mark_stale_if_needed(db, job, stale_after_seconds=60)
@@ -108,7 +108,7 @@ async def test_mark_stale_if_needed_does_not_expire_waiting_jobs(status: str) ->
 @pytest.mark.asyncio
 async def test_mark_stale_if_needed_ignores_terminal_job() -> None:
     db = FakeDB()
-    job = active_job(datetime.now(timezone.utc) - timedelta(minutes=5))
+    job = active_job(datetime.now(UTC) - timedelta(minutes=5))
     job.status = "COMPLETED"
 
     assert await mark_stale_if_needed(db, job, stale_after_seconds=1) is False
@@ -117,7 +117,7 @@ async def test_mark_stale_if_needed_ignores_terminal_job() -> None:
 @pytest.mark.asyncio
 async def test_worker_heartbeat_ticks_until_stopped() -> None:
     db = FakeDB()
-    job = active_job(datetime.now(timezone.utc))
+    job = active_job(datetime.now(UTC))
     stop = asyncio.Event()
     task = asyncio.create_task(
         _heartbeat_until_stopped(db, job, stop, interval_seconds=0.001)
@@ -152,7 +152,7 @@ async def test_sweep_stale_jobs_marks_expired_active_jobs_and_fails_their_source
         "EMBEDDING", "INDEXING", "CLEANING_UP",
     }
     cutoff = params["coalesce_1"]
-    expected = datetime.now(timezone.utc) - timedelta(seconds=60)
+    expected = datetime.now(UTC) - timedelta(seconds=60)
     assert abs((cutoff - expected).total_seconds()) < 5
     assert sql(sources_update).startswith("UPDATE sources SET status=")
     assert db.commits == 1

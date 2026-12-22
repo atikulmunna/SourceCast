@@ -9,6 +9,7 @@ Create Date: 2026-12-22
 """
 
 import sqlalchemy as sa
+
 from alembic import op
 
 revision: str = "009_evidence_quotes"

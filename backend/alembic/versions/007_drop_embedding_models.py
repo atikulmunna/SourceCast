@@ -11,8 +11,9 @@ Create Date: 2026-11-14
 """
 
 import sqlalchemy as sa
-from alembic import op
 from sqlalchemy.dialects import postgresql
+
+from alembic import op
 
 revision: str = "007_drop_embedding_models"
 down_revision: str | None = "006_refresh_token_hash_index"

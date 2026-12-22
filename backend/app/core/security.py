@@ -1,10 +1,11 @@
-import secrets
 import hashlib
-from datetime import datetime, timedelta, timezone
+import secrets
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import bcrypt as _bcrypt
 from jose import JWTError, jwt
+
 from app.core.config import settings
 
 # ── Password hashing ──────────────────────────────────────────────────────────
@@ -29,7 +30,7 @@ TOKEN_TYPE = "Bearer"
 
 
 def create_access_token(user_id: str, extra_claims: dict[str, Any] | None = None) -> str:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     expire = now + timedelta(minutes=settings.ACCESS_TOKEN_EXPIRES_MINUTES)
     payload: dict[str, Any] = {
         "sub": str(user_id),
@@ -67,4 +68,4 @@ def hash_refresh_token(raw_token: str) -> str:
 
 
 def refresh_token_expiry() -> datetime:
-    return datetime.now(timezone.utc) + timedelta(days=settings.REFRESH_TOKEN_EXPIRES_DAYS)
+    return datetime.now(UTC) + timedelta(days=settings.REFRESH_TOKEN_EXPIRES_DAYS)

@@ -1,7 +1,7 @@
 import asyncio
 import time
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -57,7 +57,7 @@ class FakeDB:
         if value.id is None:
             value.id = uuid.uuid4()
         if value.created_at is None:
-            value.created_at = datetime.now(timezone.utc)
+            value.created_at = datetime.now(UTC)
 
 
 def user(*, active: bool = True) -> User:
@@ -68,7 +68,7 @@ def user(*, active: bool = True) -> User:
         password_hash="hashed",
         role="USER",
         is_active=active,
-        created_at=datetime.now(timezone.utc),
+        created_at=datetime.now(UTC),
     )
 
 
@@ -174,7 +174,7 @@ async def test_refresh_rotates_matching_token(monkeypatch: pytest.MonkeyPatch) -
         id=uuid.uuid4(),
         user_id=existing_user.id,
         token_hash="old-hash",
-        expires_at=datetime.now(timezone.utc) + timedelta(days=1),
+        expires_at=datetime.now(UTC) + timedelta(days=1),
     )
     db = FakeDB(existing_token, existing_user)
     monkeypatch.setattr(auth_service, "create_access_token", lambda value: "new-access")
@@ -203,7 +203,7 @@ async def test_refresh_rejects_unknown_token() -> None:
 @pytest.mark.asyncio
 @pytest.mark.parametrize("state", ["revoked", "expired"])
 async def test_refresh_rejects_revoked_or_expired_token(state: str) -> None:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     token = RefreshToken(
         id=uuid.uuid4(),
         user_id=uuid.uuid4(),
@@ -226,7 +226,7 @@ async def test_refresh_rejects_token_used_by_a_concurrent_request() -> None:
         id=uuid.uuid4(),
         user_id=existing_user.id,
         token_hash="hash",
-        expires_at=datetime.now(timezone.utc) + timedelta(days=1),
+        expires_at=datetime.now(UTC) + timedelta(days=1),
     )
     db = FakeDB(token, existing_user, update_rowcount=0)
 

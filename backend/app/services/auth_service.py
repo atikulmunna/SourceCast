@@ -2,7 +2,7 @@ import asyncio
 import functools
 import secrets
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from fastapi import Request
 from sqlalchemy import select, update
@@ -98,7 +98,7 @@ class AuthService:
         """
         Validate refresh token, rotate it, return (new_access_token, new_raw_refresh_token).
         """
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         # One indexed lookup by hash. Tokens are 64 random bytes, so the SHA-256
         # hash reveals nothing and needs no constant-time comparison.
         result = await self.db.execute(
@@ -152,7 +152,7 @@ class AuthService:
                 RefreshToken.token_hash == hash_refresh_token(raw_token),
                 RefreshToken.revoked_at.is_(None),
             )
-            .values(revoked_at=datetime.now(timezone.utc))
+            .values(revoked_at=datetime.now(UTC))
             .execution_options(synchronize_session=False)
         )
         await self.db.commit()
@@ -166,7 +166,7 @@ class AuthService:
             )
         )
         tokens = result.scalars().all()
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         for token in tokens:
             token.revoked_at = now
         await self.db.commit()

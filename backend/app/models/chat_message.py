@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from sqlalchemy import DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import UUID
@@ -9,7 +9,7 @@ from app.db.base import Base
 
 
 def utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 class ChatMessage(Base):
@@ -49,5 +49,5 @@ class ChatMessage(Base):
     )
 
 
-from app.models.chat_session import ChatSession  # noqa: E402, F401
-from app.models.evidence_item import EvidenceItem  # noqa: E402, F401
+from app.models.chat_session import ChatSession  # noqa: E402
+from app.models.evidence_item import EvidenceItem  # noqa: E402

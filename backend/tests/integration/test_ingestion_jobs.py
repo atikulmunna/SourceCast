@@ -6,7 +6,7 @@ either cancelled before the worker claims it or claimed before a cancel lands).
 """
 
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
@@ -134,14 +134,14 @@ async def test_database_error_mid_run_still_marks_job_failed(
         return [
             TranscriptSegmentData(
                 segment_index=0,
-                start_time_sec=Decimal("0"),
-                end_time_sec=Decimal("5"),
+                start_time_sec=Decimal(0),
+                end_time_sec=Decimal(5),
                 text="First segment.",
             ),
             TranscriptSegmentData(
                 segment_index=1,
-                start_time_sec=Decimal("5"),
-                end_time_sec=Decimal("10"),
+                start_time_sec=Decimal(5),
+                end_time_sec=Decimal(10),
                 text=None,
             ),
         ]
@@ -335,7 +335,7 @@ async def test_sweep_marks_only_jobs_with_an_expired_heartbeat_stale() -> None:
     source stops looking in progress; a job that is still heartbeating is kept."""
     dead_user, dead_source_id, dead_job_id = await _create_queued_job()
     live_user, live_source_id, live_job_id = await _create_queued_job()
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     try:
         async with AsyncSessionLocal() as db:
             for job_id, heartbeat_at in (

@@ -1,7 +1,7 @@
 from types import SimpleNamespace
 
-from fastapi import Response
 import pytest
+from fastapi import Response
 
 from app.api.v1 import auth
 from app.core.exceptions import ForbiddenException

@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import DateTime, ForeignKey, Integer, String, Text
@@ -11,7 +11,7 @@ from app.models.statuses import RETRYABLE_JOB_STATUSES, TERMINAL_JOB_STATUSES, J
 
 
 def utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 class IngestionJob(Base):
@@ -91,5 +91,5 @@ class IngestionJob(Base):
         return f"<IngestionJob id={self.id} status={self.status} progress={self.progress}%>"
 
 
-from app.models.source import Source  # noqa: E402, F401
-from app.models.user import User  # noqa: E402, F401
+from app.models.source import Source  # noqa: E402
+from app.models.user import User  # noqa: E402

@@ -26,7 +26,7 @@ from app.services.transcription_service import TranscriptSegmentData
 
 logger = logging.getLogger(__name__)
 
-_YOUTUBE_URL_RE = re.compile(r"(youtube\.com|youtu\.be|youtube-nocookie\.com)", re.I)
+_YOUTUBE_URL_RE = re.compile(r"(youtube\.com|youtu\.be|youtube-nocookie\.com)", re.IGNORECASE)
 _TAG_RE = re.compile(r"<[^>]+>")
 _VTT_TIMESTAMP_RE = re.compile(
     r"(?P<start>(?:\d+:)?\d{2}:\d{2}[.,]\d{3})\s+-->\s+"
@@ -292,7 +292,7 @@ def _select_caption_track(
         ext = str(fmt.get("ext") or "").lower()
         return language_score, format_rank.get(ext, 9)
 
-    selected_language, selected_format = sorted(candidates, key=score)[0]
+    selected_language, selected_format = min(candidates, key=score)
     logger.info(
         "Selected YouTube caption track language=%s ext=%s",
         selected_language,

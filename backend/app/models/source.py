@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from sqlalchemy import DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import UUID
@@ -10,7 +10,7 @@ from app.models.statuses import IndexingStatus, SourceStatus, TranscriptStatus
 
 
 def utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 class Source(Base):
@@ -86,8 +86,8 @@ class Source(Base):
         return f"<Source id={self.id} title={self.title!r} status={self.status}>"
 
 
-from app.models.ingestion_job import IngestionJob  # noqa: E402, F401
-from app.models.source_space import SourceSpace  # noqa: E402, F401
-from app.models.transcript_chunk import TranscriptChunk  # noqa: E402, F401
-from app.models.transcript_segment import TranscriptSegment  # noqa: E402, F401
-from app.models.user import User  # noqa: E402, F401
+from app.models.ingestion_job import IngestionJob  # noqa: E402
+from app.models.source_space import SourceSpace  # noqa: E402
+from app.models.transcript_chunk import TranscriptChunk  # noqa: E402
+from app.models.transcript_segment import TranscriptSegment  # noqa: E402
+from app.models.user import User  # noqa: E402

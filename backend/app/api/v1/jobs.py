@@ -9,7 +9,7 @@ POST /jobs/{job_id}/cancel  → cancel a pending/queued job
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from fastapi import APIRouter
 from sqlalchemy import select, update
@@ -69,7 +69,7 @@ async def retry_job(
 
     # Commit QUEUED before enqueueing. The worker only claims waiting jobs, so a
     # fast worker must never see the old FAILED or STALE status and skip the retry.
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     job.status = JobStatus.QUEUED
     job.stage = "queue"
     job.progress = 1

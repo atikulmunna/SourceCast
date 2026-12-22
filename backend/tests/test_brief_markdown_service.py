@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from app.schemas.insights import SavedInsightOut
 from app.services.brief_markdown_service import (
@@ -10,7 +10,7 @@ from app.services.brief_markdown_service import (
 
 
 def insight(content: str = "Evidence says sleep timing matters.") -> SavedInsightOut:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     return SavedInsightOut(
         id=uuid.uuid4(),
         user_id=uuid.uuid4(),

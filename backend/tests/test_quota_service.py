@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -9,7 +9,7 @@ from app.core.exceptions import TooManyRequestsException
 from app.models.ingestion_usage import IngestionUsage
 from app.services import quota_service
 
-NOW = datetime(2026, 12, 13, 12, 0, tzinfo=timezone.utc)
+NOW = datetime(2026, 12, 13, 12, 0, tzinfo=UTC)
 USER = uuid.uuid4()
 
 

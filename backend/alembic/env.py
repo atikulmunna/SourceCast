@@ -15,9 +15,9 @@ from alembic import context
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-import app.models  # noqa: E402
-from app.core.config import settings  # noqa: E402
-from app.db.base import Base  # noqa: E402
+import app.models
+from app.core.config import settings
+from app.db.base import Base
 
 # Load every model, so autogenerate sees all tables. A list kept by hand missed two
 # of them, and a generated migration would have dropped their tables.

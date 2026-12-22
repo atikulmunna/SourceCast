@@ -24,8 +24,8 @@ def test_create_chunks_preserves_timestamp_span_and_text() -> None:
     )
 
     assert len(chunks) == 1
-    assert chunks[0].start_time_sec == Decimal("0")
-    assert chunks[0].end_time_sec == Decimal("20")
+    assert chunks[0].start_time_sec == Decimal(0)
+    assert chunks[0].end_time_sec == Decimal(20)
     assert chunks[0].text == "one two three four"
     assert chunks[0].token_count == 4
 

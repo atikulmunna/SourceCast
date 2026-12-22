@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -105,7 +105,7 @@ class ChatService:
 
         # Evidence is numbered [E1], [E2]... in the answer, so its order has to
         # survive storage: each item is created a microsecond after the last.
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         items = [
             EvidenceItem(
                 message_id=message.id,

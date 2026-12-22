@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -35,7 +35,7 @@ class FakeDB:
 @pytest.mark.asyncio
 async def test_retry_job_resets_expired_heartbeat(monkeypatch: pytest.MonkeyPatch) -> None:
     user_id = uuid.uuid4()
-    old_heartbeat = datetime.now(timezone.utc) - timedelta(minutes=10)
+    old_heartbeat = datetime.now(UTC) - timedelta(minutes=10)
     job = IngestionJob(
         id=uuid.uuid4(),
         user_id=user_id,
@@ -47,7 +47,7 @@ async def test_retry_job_resets_expired_heartbeat(monkeypatch: pytest.MonkeyPatc
         error_message="Worker heartbeat expired.",
         retry_count=0,
         max_retries=3,
-        created_at=datetime.now(timezone.utc) - timedelta(minutes=15),
+        created_at=datetime.now(UTC) - timedelta(minutes=15),
         updated_at=old_heartbeat,
     )
     queued = []
@@ -73,7 +73,7 @@ async def test_retry_job_resets_expired_heartbeat(monkeypatch: pytest.MonkeyPatc
 
 
 def failed_job(user_id: uuid.UUID) -> IngestionJob:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     return IngestionJob(
         id=uuid.uuid4(),
         user_id=user_id,

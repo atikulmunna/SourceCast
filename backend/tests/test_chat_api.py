@@ -1,6 +1,6 @@
-import uuid
 import json
-from datetime import datetime, timezone
+import uuid
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
@@ -78,7 +78,7 @@ async def test_chat_routes_delegate_authenticated_user_scope() -> None:
 async def test_ask_session_streams_answer_and_persisted_messages(monkeypatch) -> None:
     user = SimpleNamespace(id=uuid.uuid4())
     session_id = uuid.uuid4()
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     user_message = ChatMessageOut(
         id=uuid.uuid4(),
         session_id=session_id,

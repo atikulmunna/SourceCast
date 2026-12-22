@@ -11,8 +11,9 @@ Create Date: 2026-12-13
 """
 
 import sqlalchemy as sa
-from alembic import op
 from sqlalchemy.dialects import postgresql
+
+from alembic import op
 
 revision: str = "008_ingestion_usage"
 down_revision: str | None = "007_drop_embedding_models"

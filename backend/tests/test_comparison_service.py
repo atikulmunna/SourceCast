@@ -4,9 +4,9 @@ from decimal import Decimal
 import pytest
 
 from app.services.comparison_service import (
+    NO_COMPARISON_EVIDENCE,
     ComparisonService,
     ComparisonSource,
-    NO_COMPARISON_EVIDENCE,
 )
 from app.services.retrieval_service import RetrievalResult
 
@@ -38,8 +38,8 @@ def hit(
         source_id=source_id,
         space_id=None,
         score=0.82,
-        start_time_sec=Decimal("10"),
-        end_time_sec=Decimal("20"),
+        start_time_sec=Decimal(10),
+        end_time_sec=Decimal(20),
         text=text,
         source_title=title,
     )

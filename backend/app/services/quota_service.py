@@ -12,7 +12,7 @@ over the minutes limit by that one source, at most MAX_SOURCE_DURATION_MINUTES.
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -52,7 +52,7 @@ async def check_ingestion_quota(
     minutes_limit = settings.DAILY_AUDIO_MINUTES_LIMIT
     if source_limit <= 0 and minutes_limit <= 0:
         return
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
 
     await db.execute(select(User.id).where(User.id == user_id).with_for_update())
     rows = (

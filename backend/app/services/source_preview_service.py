@@ -6,7 +6,7 @@ without downloading the media. Returns metadata and a processing time estimate.
 """
 
 import asyncio
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import urlencode
 
@@ -18,9 +18,8 @@ from app.core.exceptions import UnprocessableException
 from app.schemas.sources import ProcessingEstimate, SourcePreviewResponse
 from app.services.source_limits import SourceTooLongError, check_duration
 from app.services.url_guard import UnsafeUrlError, check_public_url
-from app.services.ytdlp_errors import format_ytdlp_error, is_youtube_bot_check_error
 from app.services.youtube_caption_service import extract_youtube_video_id
-
+from app.services.ytdlp_errors import format_ytdlp_error, is_youtube_bot_check_error
 
 # Duration threshold above which we show a long-content warning (2 hours)
 LONG_CONTENT_THRESHOLD_SEC = 7200
@@ -198,7 +197,7 @@ async def preview_source(url: str) -> SourcePreviewResponse:
                 int(upload_date[:4]),
                 int(upload_date[4:6]),
                 int(upload_date[6:8]),
-                tzinfo=timezone.utc,
+                tzinfo=UTC,
             )
         except ValueError:
             pass

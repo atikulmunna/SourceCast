@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Iterable
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import func, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -56,7 +56,7 @@ async def mark_stale_if_needed(
     if last_seen is None:
         return False
 
-    if datetime.now(timezone.utc) - last_seen <= _stale_after(stale_after_seconds):
+    if datetime.now(UTC) - last_seen <= _stale_after(stale_after_seconds):
         return False
 
     job.status = JobStatus.STALE
@@ -79,7 +79,7 @@ async def sweep_stale_jobs(
     One UPDATE does the check and the change, so a job whose worker heartbeats
     in the meantime is left alone.
     """
-    cutoff = datetime.now(timezone.utc) - _stale_after(stale_after_seconds)
+    cutoff = datetime.now(UTC) - _stale_after(stale_after_seconds)
     last_seen = func.coalesce(
         IngestionJob.heartbeat_at, IngestionJob.updated_at, IngestionJob.created_at
     )

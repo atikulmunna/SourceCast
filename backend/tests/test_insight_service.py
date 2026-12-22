@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
@@ -40,7 +40,7 @@ class DB:
         return None
 
     async def refresh(self, value):
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         value.created_at = value.created_at or now
         value.updated_at = value.updated_at or now
 
@@ -95,7 +95,7 @@ async def test_list_insights_requires_existing_space() -> None:
 async def test_list_insights_returns_space_scoped_records() -> None:
     user_id = uuid.uuid4()
     owned_space = space(user_id)
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     stored = SimpleNamespace(
         id=uuid.uuid4(),
         user_id=user_id,

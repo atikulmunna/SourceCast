@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
@@ -60,7 +60,7 @@ class FakeDB:
     async def refresh(self, value):
         if getattr(value, "id", None) is None:
             value.id = uuid.uuid4()
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         if hasattr(value, "created_at") and value.created_at is None:
             value.created_at = now
         if hasattr(value, "updated_at") and value.updated_at is None:

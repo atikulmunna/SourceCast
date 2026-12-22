@@ -66,7 +66,7 @@ _lock = asyncio.Lock()
 async def _run_check(name: str, check: Callable[[], Awaitable[None]]) -> str:
     try:
         await asyncio.wait_for(check(), timeout=CHECK_TIMEOUT_SECONDS)
-    except Exception as exc:  # noqa: BLE001 - any failure means "unavailable"
+    except Exception as exc:
         # Details stay in the server log; the public response only says which failed.
         logger.warning("Readiness check %s failed: %s: %s", name, type(exc).__name__, exc)
         return "unavailable"

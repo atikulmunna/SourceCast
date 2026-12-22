@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from sqlalchemy import Boolean, DateTime, String, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import UUID
@@ -9,7 +9,7 @@ from app.db.base import Base
 
 
 def utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 class User(Base):
@@ -51,8 +51,8 @@ class User(Base):
 
 
 # Circular import avoidance: import models here so relationships resolve
-from app.models.ingestion_job import IngestionJob  # noqa: E402, F401
-from app.models.chat_session import ChatSession  # noqa: E402, F401
-from app.models.knowledge_space import KnowledgeSpace  # noqa: E402, F401
-from app.models.refresh_token import RefreshToken  # noqa: E402, F401
-from app.models.source import Source  # noqa: E402, F401
+from app.models.chat_session import ChatSession  # noqa: E402
+from app.models.ingestion_job import IngestionJob  # noqa: E402
+from app.models.knowledge_space import KnowledgeSpace  # noqa: E402
+from app.models.refresh_token import RefreshToken  # noqa: E402
+from app.models.source import Source  # noqa: E402

@@ -1,9 +1,9 @@
-from collections.abc import AsyncGenerator
 import uuid
+from collections.abc import AsyncGenerator
 
 from sqlalchemy.engine import make_url
-from sqlalchemy.pool import NullPool
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.pool import NullPool
 
 from app.core.config import settings
 

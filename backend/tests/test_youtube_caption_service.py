@@ -5,8 +5,8 @@ import pytest
 from app.services import youtube_caption_service
 from app.services.youtube_caption_service import (
     _build_transcript_api,
-    _select_caption_track,
     _fetch_transcript_api_segments,
+    _select_caption_track,
     is_youtube_url,
     parse_json3_captions,
     parse_vtt_captions,

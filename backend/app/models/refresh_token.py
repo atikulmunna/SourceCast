@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from sqlalchemy import DateTime, ForeignKey, Index, String, Text
 from sqlalchemy.dialects.postgresql import UUID
@@ -9,7 +9,7 @@ from app.db.base import Base
 
 
 def utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 class RefreshToken(Base):
@@ -45,11 +45,11 @@ class RefreshToken(Base):
     @property
     def is_valid(self) -> bool:
         """True if token is not revoked and not expired."""
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         return self.revoked_at is None and self.expires_at > now
 
     def __repr__(self) -> str:
         return f"<RefreshToken id={self.id} user_id={self.user_id} revoked={self.revoked_at is not None}>"
 
 
-from app.models.user import User  # noqa: E402, F401
+from app.models.user import User  # noqa: E402

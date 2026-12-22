@@ -5,8 +5,7 @@ import pytest
 
 from app.api.v1 import qa
 from app.core.exceptions import ForbiddenException, NotFoundException
-from app.schemas.qa import AskQuestionRequest
-from app.schemas.qa import AskQuestionResponse, EvidenceHit
+from app.schemas.qa import AskQuestionRequest, AskQuestionResponse, EvidenceHit
 
 
 class ScalarResult:

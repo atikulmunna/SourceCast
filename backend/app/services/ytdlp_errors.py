@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-
 YOUTUBE_BOT_CHECK_MESSAGE = (
     "YouTube blocked this server-side request with a bot check. "
     "This can happen on hosted servers even when the video opens in your browser. "

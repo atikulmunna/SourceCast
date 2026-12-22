@@ -1,6 +1,6 @@
+import uuid
 from decimal import Decimal
 from types import SimpleNamespace
-import uuid
 
 import pytest
 
@@ -132,7 +132,7 @@ async def test_add_navigation_urls_enriches_known_owned_sources() -> None:
 @pytest.mark.asyncio
 async def test_audio_plays_the_url_the_user_added_when_the_canonical_page_is_not_audio() -> None:
     source_id = uuid.uuid4()
-    evidence = SimpleNamespace(source_id=source_id, start_time_sec=Decimal("5"), navigation_url=None)
+    evidence = SimpleNamespace(source_id=source_id, start_time_sec=Decimal(5), navigation_url=None)
     source = SimpleNamespace(
         id=source_id,
         source_type="audio",

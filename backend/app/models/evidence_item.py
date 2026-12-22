@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from decimal import Decimal
 
 from sqlalchemy import Boolean, DateTime, ForeignKey, Numeric, String, Text
@@ -10,7 +10,7 @@ from app.db.base import Base
 
 
 def utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 class EvidenceItem(Base):
@@ -60,5 +60,5 @@ class EvidenceItem(Base):
     message: Mapped["ChatMessage"] = relationship("ChatMessage", back_populates="evidence_items")
 
 
-from app.models.chat_message import ChatMessage  # noqa: E402, F401
+from app.models.chat_message import ChatMessage  # noqa: E402
 

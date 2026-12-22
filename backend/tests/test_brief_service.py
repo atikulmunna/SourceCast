@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
@@ -40,7 +40,7 @@ class DB:
         return None
 
     async def refresh(self, value):
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         value.created_at = value.created_at or now
         value.updated_at = value.updated_at or now
 
@@ -64,7 +64,7 @@ def source(user_id, title="Interview"):
 
 
 def insight(user_id, space_id):
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     return SimpleNamespace(
         id=uuid.uuid4(),
         user_id=user_id,

@@ -2,8 +2,8 @@ import uuid
 
 import pytest
 from arq import create_pool
-from arq.constants import job_key_prefix
 from arq.connections import RedisSettings
+from arq.constants import job_key_prefix
 from sqlalchemy import delete, select
 
 from app.core.config import settings

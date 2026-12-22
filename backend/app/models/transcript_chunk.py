@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from decimal import Decimal
 
 from sqlalchemy import DateTime, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint
@@ -10,7 +10,7 @@ from app.db.base import Base
 
 
 def utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 class TranscriptChunk(Base):
@@ -81,4 +81,4 @@ class TranscriptChunk(Base):
         )
 
 
-from app.models.source import Source  # noqa: E402, F401
+from app.models.source import Source  # noqa: E402

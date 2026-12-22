@@ -4,8 +4,8 @@ import yt_dlp
 from app.core.exceptions import UnprocessableException
 from app.services import source_preview_service
 from app.services.source_preview_service import (
-    _build_ydl_opts,
     _build_canonical_url,
+    _build_ydl_opts,
     _detect_source_type,
     _format_duration,
     _format_estimate,

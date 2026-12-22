@@ -131,8 +131,8 @@ async def test_ingestion_worker_completes_pipeline_and_cleans_audio(
     segments = [
         TranscriptSegmentData(
             segment_index=0,
-            start_time_sec=Decimal("0"),
-            end_time_sec=Decimal("10"),
+            start_time_sec=Decimal(0),
+            end_time_sec=Decimal(10),
             text="Grounded evidence.",
             confidence_score=Decimal("0.9"),
         )
@@ -140,8 +140,8 @@ async def test_ingestion_worker_completes_pipeline_and_cleans_audio(
     chunks = [
         ChunkData(
             chunk_index=0,
-            start_time_sec=Decimal("0"),
-            end_time_sec=Decimal("10"),
+            start_time_sec=Decimal(0),
+            end_time_sec=Decimal(10),
             text="Grounded evidence.",
             token_count=2,
         )
@@ -190,8 +190,8 @@ async def test_ingestion_worker_uses_youtube_captions_without_downloading_audio(
     segments = [
         TranscriptSegmentData(
             segment_index=0,
-            start_time_sec=Decimal("0"),
-            end_time_sec=Decimal("4"),
+            start_time_sec=Decimal(0),
+            end_time_sec=Decimal(4),
             text="Caption evidence.",
             confidence_score=None,
         )
@@ -199,8 +199,8 @@ async def test_ingestion_worker_uses_youtube_captions_without_downloading_audio(
     chunks = [
         ChunkData(
             chunk_index=0,
-            start_time_sec=Decimal("0"),
-            end_time_sec=Decimal("4"),
+            start_time_sec=Decimal(0),
+            end_time_sec=Decimal(4),
             text="Caption evidence.",
             token_count=2,
         )
@@ -247,8 +247,8 @@ async def test_ingestion_worker_falls_back_to_audio_when_captions_fail(
     segments = [
         TranscriptSegmentData(
             segment_index=0,
-            start_time_sec=Decimal("0"),
-            end_time_sec=Decimal("4"),
+            start_time_sec=Decimal(0),
+            end_time_sec=Decimal(4),
             text="Transcribed evidence.",
         )
     ]
@@ -507,7 +507,7 @@ async def test_ingestion_worker_indexes_into_the_configured_models_collection(
     ensured, upserted = [], []
     segments = [
         TranscriptSegmentData(
-            segment_index=0, start_time_sec=Decimal("0"), end_time_sec=Decimal("4"), text="Speech."
+            segment_index=0, start_time_sec=Decimal(0), end_time_sec=Decimal(4), text="Speech."
         )
     ]
 
@@ -625,8 +625,8 @@ async def test_ingestion_worker_records_the_probed_length_of_audio_within_the_li
     segments = [
         TranscriptSegmentData(
             segment_index=0,
-            start_time_sec=Decimal("0"),
-            end_time_sec=Decimal("10"),
+            start_time_sec=Decimal(0),
+            end_time_sec=Decimal(10),
             text="Grounded evidence.",
         )
     ]
@@ -663,8 +663,8 @@ async def test_ingestion_worker_refuses_captions_that_run_over_the_limit(
     segments = [
         TranscriptSegmentData(
             segment_index=0,
-            start_time_sec=Decimal("14390"),
-            end_time_sec=Decimal("14400"),
+            start_time_sec=Decimal(14390),
+            end_time_sec=Decimal(14400),
             text="Four hours in.",
         )
     ]

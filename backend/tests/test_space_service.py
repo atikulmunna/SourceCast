@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 
@@ -42,7 +42,7 @@ class FakeDB:
     async def refresh(self, value):
         if value.id is None:
             value.id = uuid.uuid4()
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         value.created_at = value.created_at or now
         value.updated_at = value.updated_at or now
 
@@ -51,7 +51,7 @@ class FakeDB:
 
 
 def space(user_id: uuid.UUID, name: str = "Research") -> KnowledgeSpace:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     return KnowledgeSpace(
         id=uuid.uuid4(),
         user_id=user_id,

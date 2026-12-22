@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from sqlalchemy import DateTime, ForeignKey, Index
 from sqlalchemy.dialects.postgresql import UUID
@@ -9,7 +9,7 @@ from app.db.base import Base
 
 
 def utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 class SourceSpace(Base):
@@ -56,5 +56,5 @@ class SourceSpace(Base):
         return f"<SourceSpace source_id={self.source_id} space_id={self.space_id}>"
 
 
-from app.models.knowledge_space import KnowledgeSpace  # noqa: E402, F401
-from app.models.source import Source  # noqa: E402, F401
+from app.models.knowledge_space import KnowledgeSpace  # noqa: E402
+from app.models.source import Source  # noqa: E402

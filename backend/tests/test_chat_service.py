@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
@@ -54,7 +54,7 @@ class FakeDB:
             if getattr(value, "id", None) is None:
                 value.id = uuid.uuid4()
             if getattr(value, "created_at", None) is None:
-                value.created_at = datetime.now(timezone.utc)
+                value.created_at = datetime.now(UTC)
 
     async def commit(self):
         self.commits += 1
@@ -62,7 +62,7 @@ class FakeDB:
     async def refresh(self, value):
         if value.id is None:
             value.id = uuid.uuid4()
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         value.created_at = value.created_at or now
         if hasattr(value, "updated_at"):
             value.updated_at = value.updated_at or now
@@ -76,7 +76,7 @@ def space(user_id: uuid.UUID) -> KnowledgeSpace:
 
 
 def session(user_id: uuid.UUID, space_id: uuid.UUID) -> ChatSession:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     return ChatSession(
         id=uuid.uuid4(),
         user_id=user_id,
@@ -203,7 +203,7 @@ async def test_add_assistant_message_persists_normalized_evidence() -> None:
 async def test_list_messages_adds_navigation_url_to_persisted_evidence() -> None:
     user_id = uuid.uuid4()
     chat = session(user_id, uuid.uuid4())
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     source = Source(
         id=uuid.uuid4(),
         user_id=user_id,

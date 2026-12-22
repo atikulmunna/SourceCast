@@ -1,7 +1,7 @@
 import uuid
 
-from pydantic import ValidationError
 import pytest
+from pydantic import ValidationError
 
 from app.schemas.comparison import ComparisonRequest, SourceComparison
 from app.schemas.qa import EvidenceHit

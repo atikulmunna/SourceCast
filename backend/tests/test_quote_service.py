@@ -19,7 +19,7 @@ TEXT = "um so the training took about 6,000 GPUs for 12 days and it's cost you a
 def evidence(text: str = TEXT) -> EvidenceHit:
     return EvidenceHit(
         chunk_id=uuid.uuid4(), source_id=uuid.uuid4(), space_id=None, source_title="Talk",
-        start_time_sec=Decimal("0"), end_time_sec=Decimal("60"), excerpt="...", score=0.5,
+        start_time_sec=Decimal(0), end_time_sec=Decimal(60), excerpt="...", score=0.5,
         confidence_label="Medium", text=text,
     )
 
@@ -95,11 +95,11 @@ def test_citations_of_evidence_that_was_never_given_are_removed(answer, expected
 
 def test_quote_start_is_the_segment_where_the_quote_begins() -> None:
     segments = [
-        SimpleNamespace(start_time_sec=Decimal("10"), text="um so the training"),
+        SimpleNamespace(start_time_sec=Decimal(10), text="um so the training"),
         SimpleNamespace(start_time_sec=Decimal("14.5"), text="took about 6,000 GPUs"),
-        SimpleNamespace(start_time_sec=Decimal("19"), text="for 12 days"),
+        SimpleNamespace(start_time_sec=Decimal(19), text="for 12 days"),
     ]
 
     assert quote_start("about 6000 GPUs for 12 days", segments) == Decimal("14.5")
-    assert quote_start("um so the training took", segments) == Decimal("10")
+    assert quote_start("um so the training took", segments) == Decimal(10)
     assert quote_start("not in there at all", segments) is None
