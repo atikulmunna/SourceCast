@@ -2,6 +2,7 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bookmark, Loader2, Trash2 } from "lucide-react";
+import { Answer } from "@/components/evidence/Answer";
 import api from "@/lib/api";
 import { SavedInsight } from "@/lib/types";
 
@@ -54,7 +55,9 @@ export function SavedInsightsPanel({ spaceId }: { spaceId: string }) {
                   <Trash2 size={13} />
                 </button>
               </div>
-              <p className="text-xs leading-relaxed" style={{ color: "var(--text-secondary)" }}>{insight.content}</p>
+              <div className="text-xs" style={{ color: "var(--text-secondary)" }}>
+                <Answer text={insight.content} />
+              </div>
             </div>
           ))}
         </div>

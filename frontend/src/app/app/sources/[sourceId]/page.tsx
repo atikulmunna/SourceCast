@@ -22,8 +22,10 @@ import {
   TranscriptSegment,
   getErrorMessage,
 } from "@/lib/types";
+import { cardId } from "@/lib/citations";
 import { syncDeletedSource } from "@/lib/sourceCache";
 import { formatTimestamp } from "@/lib/time";
+import { Answer } from "@/components/evidence/Answer";
 import { EvidenceCitation } from "@/components/evidence/EvidenceCitation";
 
 export default function SourceDetailPage() {
@@ -279,7 +281,7 @@ export default function SourceDetailPage() {
                     Evidence answer
                   </span>
                 </div>
-                <p className="text-sm leading-7">{answer.answer}</p>
+                <Answer text={answer.answer} id="ask" cards={answer.evidence.length} />
               </div>
 
               <div>
@@ -295,7 +297,8 @@ export default function SourceDetailPage() {
                 {answer.evidence.map((item, index) => (
                   <div
                     key={item.chunk_id}
-                    className="rounded-lg p-3.5"
+                    id={cardId("ask", index + 1)}
+                    className="scroll-m-6 rounded-lg p-3.5"
                     style={{
                       background: "var(--bg-secondary)",
                       border: "1px solid var(--border-subtle)",

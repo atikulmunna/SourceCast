@@ -3,7 +3,9 @@
 import { FormEvent, useState } from "react";
 import { GitCompareArrows, Loader2 } from "lucide-react";
 import api from "@/lib/api";
+import { cardId } from "@/lib/citations";
 import { ComparisonResponse, EvidenceHit, Source, getErrorMessage } from "@/lib/types";
+import { Answer } from "@/components/evidence/Answer";
 import { EvidenceCitation } from "@/components/evidence/EvidenceCitation";
 import { SaveInsightButton } from "@/components/insights/SaveInsightButton";
 
@@ -116,7 +118,9 @@ export function SourceComparisonPanel({ sources, spaceId }: { sources: Source[];
         <div className="mt-4 space-y-4">
           <div className="rounded-lg p-4" style={{ background: "var(--bg-card)", border: "1px solid var(--border)" }}>
             <div className="flex items-start gap-2">
-              <p className="text-sm leading-relaxed flex-1">{comparison.answer}</p>
+              <div className="min-w-0 flex-1">
+                <Answer text={comparison.answer} id="comparison" cards={numbers.size} />
+              </div>
               <SaveInsightButton spaceId={spaceId} content={comparison.answer} title={`Comparison: ${comparison.topic}`} />
             </div>
           </div>
@@ -146,7 +150,11 @@ export function SourceComparisonPanel({ sources, spaceId }: { sources: Source[];
 
 function EvidenceRow({ item, number, spaceId }: { item: EvidenceHit; number: number; spaceId: string }) {
   return (
-    <div className="rounded-lg p-3" style={{ background: "var(--bg-secondary)", border: "1px solid var(--border)" }}>
+    <div
+      id={cardId("comparison", number)}
+      className="scroll-m-3 rounded-lg p-3"
+      style={{ background: "var(--bg-secondary)", border: "1px solid var(--border)" }}
+    >
       <EvidenceCitation item={item} number={number} />
       <div className="flex items-start gap-2">
         <p className="text-xs leading-relaxed flex-1" style={{ color: "var(--text-secondary)" }}>{item.excerpt}</p>

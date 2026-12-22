@@ -5,7 +5,9 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, MessageSquare, Plus, Send, Trash2 } from "lucide-react";
 import api from "@/lib/api";
 import { streamChatTurn } from "@/lib/chatSse";
+import { cardId } from "@/lib/citations";
 import { ChatMessage, ChatSession, getErrorMessage } from "@/lib/types";
+import { Answer } from "@/components/evidence/Answer";
 import { EvidenceCitation } from "@/components/evidence/EvidenceCitation";
 import { SaveInsightButton } from "@/components/insights/SaveInsightButton";
 
@@ -218,7 +220,7 @@ export function SpaceChatPanel({ spaceId, enabled }: SpaceChatPanelProps) {
             )}
             {pendingHere?.answer && (
               <div className="max-w-3xl" aria-live="polite" aria-busy="true">
-                <p className="text-sm leading-relaxed">{pendingHere.answer}</p>
+                <Answer text={pendingHere.answer} />
               </div>
             )}
             {pendingHere && !pendingHere.answer && (
@@ -269,7 +271,13 @@ function ChatBubble({ message, spaceId }: { message: ChatMessage; spaceId: strin
         style={isUser ? { background: "rgba(0,122,255,0.1)" } : undefined}
       >
         <div className="flex items-start gap-2">
-          <p className="text-sm leading-relaxed flex-1">{message.content}</p>
+          {isUser ? (
+            <p className="text-sm leading-relaxed flex-1 whitespace-pre-wrap">{message.content}</p>
+          ) : (
+            <div className="min-w-0 flex-1">
+              <Answer text={message.content} id={message.id} cards={message.evidence.length} />
+            </div>
+          )}
           {!isUser && <SaveInsightButton spaceId={spaceId} content={message.content} title="Chat answer" />}
         </div>
         {message.evidence.length > 0 && (
@@ -277,7 +285,8 @@ function ChatBubble({ message, spaceId }: { message: ChatMessage; spaceId: strin
             {message.evidence.map((item, index) => (
               <div
                 key={item.id}
-                className="rounded-lg p-3"
+                id={cardId(message.id, index + 1)}
+                className="scroll-m-3 rounded-lg p-3"
                 style={{ background: "var(--bg-secondary)", border: "1px solid var(--border)" }}
               >
                 <EvidenceCitation item={item} number={index + 1} />
