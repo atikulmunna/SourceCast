@@ -30,6 +30,8 @@ def _build_ydl_opts(output_path: str) -> dict[str, Any]:
         "quiet": True,
         "no_warnings": True,
         "noplaylist": True,
+        # The preview accepts one recording only; never fetch more if the page changed.
+        "playlistend": 1,
         "socket_timeout": 60,
         "retries": 3,
         "fragment_retries": 3,

@@ -61,9 +61,12 @@ while the server is stopped.
 
 Recommended demo sources:
 
-- TED talks
-- Podcast pages or RSS audio links
-- Direct `.mp3` URLs
+- TED talk pages
+- Podcast episode pages, such as Apple Podcasts
+- Direct links to audio files (`.mp3`, `.m4a`, `.ogg` and others)
+
+A link has to lead to one recording: feeds and show pages are refused. Spotify is
+copy-protected and cannot be used.
 
 YouTube support is implemented with captions-first ingestion and optional
 cookies/proxy settings, but hosted YouTube extraction can still be unreliable

@@ -46,6 +46,7 @@ def _build_ydl_opts() -> dict[str, Any]:
             "skip_download": True,
             "noplaylist": True,
             "extract_flat": False,
+            "playlistend": 1,
         }
     )
 
@@ -128,11 +129,33 @@ async def _preview_youtube_oembed(url: str) -> SourcePreviewResponse:
     )
 
 
+class UnsuitableLinkError(Exception):
+    """The link does not lead to exactly one recording."""
+
+
 def _extract_info(url: str) -> dict[str, Any]:
     """Blocking yt-dlp metadata lookup. Call it through asyncio.to_thread so the
     API's event loop keeps serving other requests while a slow site responds."""
+    # A flat listing of at most two entries: enough to tell one recording from
+    # several, without looking up every episode of a feed.
+    listing = {"extract_flat": "in_playlist", "playlistend": 2}
+    with yt_dlp.YoutubeDL({**_build_ydl_opts(), **listing}) as ydl:
+        info = ydl.extract_info(url, download=False)
+    if info.get("_type") not in ("playlist", "multi_video"):
+        return info
+
+    entries = list(info.get("entries") or [])
+    if not entries:
+        raise UnsuitableLinkError("No audio or video was found at this link.")
+    if len(entries) > 1:
+        raise UnsuitableLinkError(
+            "This link has several recordings. Use the link to a single episode or video."
+        )
+    # A page around one recording: describe the recording, link to the page.
     with yt_dlp.YoutubeDL(_build_ydl_opts()) as ydl:
-        return ydl.extract_info(url, download=False)
+        page = ydl.extract_info(url, download=False)
+    recording = next(iter(page.get("entries") or []), None) or {}
+    return {**page, **recording, "webpage_url": page.get("webpage_url")}
 
 
 def estimate_processing_seconds(duration_sec: int) -> int:
@@ -163,12 +186,16 @@ async def preview_source(url: str) -> SourcePreviewResponse:
         raise UnprocessableException(
             format_ytdlp_error(exc, "extract metadata from this URL")
         ) from exc
+    except UnsuitableLinkError as exc:
+        raise UnprocessableException(str(exc)) from exc
     except Exception as exc:
         raise UnprocessableException(
             f"Unexpected error previewing source: {exc}"
         ) from exc
 
-    duration_sec: int | None = info.get("duration")
+    # Some sites give fractions of a second.
+    duration = info.get("duration")
+    duration_sec = round(duration) if isinstance(duration, int | float) else None
     # Create runs this preview too, so a source known to be too long is refused
     # before it is saved or queued.
     try:
@@ -206,8 +233,9 @@ async def preview_source(url: str) -> SourcePreviewResponse:
         url=url,
         canonical_url=canonical_url,
         source_type=source_type,
-        title=info.get("title"),
-        creator_name=info.get("uploader") or info.get("channel"),
+        # Cut to what the source columns hold.
+        title=(info.get("title") or "")[:500] or None,
+        creator_name=(info.get("uploader") or info.get("channel") or "")[:255] or None,
         thumbnail_url=info.get("thumbnail"),
         duration_sec=duration_sec,
         duration_label=_format_duration(duration_sec) if duration_sec else None,

@@ -61,3 +61,7 @@ def test_audio_ytdlp_options_include_configured_proxy(
     monkeypatch.setattr(audio_service.settings, "YTDLP_PROXY_URL", "http://proxy.example:8080")
 
     assert audio_service._build_ydl_opts("output")["proxy"] == "http://proxy.example:8080"
+
+
+def test_download_never_fetches_more_than_one_recording() -> None:
+    assert audio_service._build_ydl_opts("output")["playlistend"] == 1

@@ -93,7 +93,7 @@ export function SourcePreviewModal({
         <div>
           <h2 id="add-source-title" className="font-semibold">Add Source</h2>
           <p className="text-xs mt-0.5" style={{ color: "var(--text-muted)" }}>
-            Paste a YouTube, podcast, or audio URL
+            Paste a link to one podcast episode, talk, video or audio file
           </p>
         </div>
         <button
@@ -122,7 +122,7 @@ export function SourcePreviewModal({
             value={url}
             onChange={(e) => setUrl(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && handlePreview()}
-            placeholder="https://youtube.com/watch?v=..."
+            placeholder="https://www.ted.com/talks/..."
             className="w-full pl-9 pr-4 py-2.5 rounded-md text-sm outline-none"
             style={{
               background: "var(--bg-secondary)",

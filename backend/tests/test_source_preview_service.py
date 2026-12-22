@@ -157,3 +157,15 @@ async def test_preview_source_falls_back_to_youtube_oembed_on_bot_check(
     assert result.thumbnail_url == "https://i.ytimg.com/vi/jNQXAC9IVRw/hqdefault.jpg"
     assert result.processing_estimate is None
     assert "youtube.com%2Fwatch%3Fv%3DjNQXAC9IVRw" in OembedClient.requested_url
+
+
+def test_copy_protected_sites_get_a_plain_explanation() -> None:
+    error = yt_dlp.utils.DownloadError(
+        "ERROR: [DRM] The requested site is known to use DRM protection. It will NOT be supported.\n"
+        "       Please DO NOT open an issue, unless you have evidence"
+    )
+
+    message = format_ytdlp_error(error, "extract metadata from this URL")
+
+    assert "protects its audio against copying" in message
+    assert "DO NOT" not in message

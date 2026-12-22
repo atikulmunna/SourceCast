@@ -99,3 +99,74 @@ async def test_preview_source_refuses_a_source_over_the_maximum_duration(
     assert raised.value.status_code == 422
     assert raised.value.detail.startswith("This source is 4 hours long.")
 
+
+
+def ydl_returning(info, full_info=None):
+    """A YoutubeDL stand-in; the flat listing gives `info`, a full lookup `full_info`."""
+    calls = []
+
+    class YoutubeDL(FakeYoutubeDL):
+        def extract_info(self, url: str, download: bool):
+            calls.append(self.options.get("extract_flat"))
+            return info if self.options.get("extract_flat") else full_info
+
+    return YoutubeDL, calls
+
+
+@pytest.mark.asyncio
+async def test_preview_rounds_a_fractional_duration(monkeypatch: pytest.MonkeyPatch) -> None:
+    """SoundCloud reports 143.206 seconds, which crashed the preview with a 500."""
+    ydl, _ = ydl_returning({"title": "Track", "duration": 143.206})
+    monkeypatch.setattr(source_preview_service.yt_dlp, "YoutubeDL", ydl)
+
+    result = await source_preview_service.preview_source("https://soundcloud.com/artist/track")
+
+    assert result.duration_sec == 143
+    assert result.duration_label == "2m 23s"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("entries", "message"),
+    [
+        ([{"title": "One"}, {"title": "Two"}], "several recordings"),
+        ([], "No audio or video was found"),
+    ],
+)
+async def test_preview_refuses_a_link_that_is_not_one_recording(
+    monkeypatch: pytest.MonkeyPatch, entries, message
+) -> None:
+    ydl, calls = ydl_returning({"_type": "playlist", "title": "Show", "entries": entries})
+    monkeypatch.setattr(source_preview_service.yt_dlp, "YoutubeDL", ydl)
+
+    with pytest.raises(UnprocessableException) as raised:
+        await source_preview_service.preview_source("https://example.com/feed.xml")
+
+    assert message in raised.value.detail
+    # Decided from the listing alone: looking up every episode of a feed took over 45 s.
+    assert calls == ["in_playlist"]
+
+
+@pytest.mark.asyncio
+async def test_preview_describes_the_only_recording_on_a_page(monkeypatch: pytest.MonkeyPatch) -> None:
+    page = {"_type": "playlist", "title": "Our blog", "webpage_url": "https://example.com/post"}
+    ydl, _ = ydl_returning(
+        {**page, "entries": [{"url": "https://cdn.example.com/1"}]},
+        {**page, "entries": [{"title": "The interview", "duration": 600, "webpage_url": "https://cdn.example.com/1"}]},
+    )
+    monkeypatch.setattr(source_preview_service.yt_dlp, "YoutubeDL", ydl)
+
+    result = await source_preview_service.preview_source("https://example.com/post")
+
+    assert (result.title, result.duration_sec) == ("The interview", 600)
+    assert result.canonical_url == "https://example.com/post"
+
+
+@pytest.mark.asyncio
+async def test_preview_cuts_metadata_that_is_longer_than_its_column(monkeypatch: pytest.MonkeyPatch) -> None:
+    ydl, _ = ydl_returning({"title": "t" * 900, "uploader": "u" * 900, "duration": 60})
+    monkeypatch.setattr(source_preview_service.yt_dlp, "YoutubeDL", ydl)
+
+    result = await source_preview_service.preview_source("https://example.com/a.mp3")
+
+    assert (len(result.title), len(result.creator_name)) == (500, 255)
