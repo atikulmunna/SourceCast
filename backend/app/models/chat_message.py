@@ -41,7 +41,11 @@ class ChatMessage(Base):
 
     session: Mapped["ChatSession"] = relationship("ChatSession", back_populates="messages")
     evidence_items: Mapped[list["EvidenceItem"]] = relationship(
-        "EvidenceItem", back_populates="message", cascade="all, delete-orphan"
+        "EvidenceItem",
+        back_populates="message",
+        cascade="all, delete-orphan",
+        # The order of [E1], [E2]... in the answer.
+        order_by="EvidenceItem.created_at",
     )
 
 

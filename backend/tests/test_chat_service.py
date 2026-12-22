@@ -45,6 +45,10 @@ class FakeDB:
             value.id = uuid.uuid4()
         self.added.append(value)
 
+    def add_all(self, values):
+        for value in values:
+            self.add(value)
+
     async def flush(self):
         for value in self.added:
             if getattr(value, "id", None) is None:
@@ -216,7 +220,7 @@ async def test_list_messages_adds_navigation_url_to_persisted_evidence() -> None
         sequence_number=2,
         created_at=now,
     )
-    evidence = SimpleNamespace(
+    message.evidence_items = [SimpleNamespace(
         id=uuid.uuid4(),
         message_id=message.id,
         user_id=user_id,
@@ -230,9 +234,9 @@ async def test_list_messages_adds_navigation_url_to_persisted_evidence() -> None
         relevance_score=0.9,
         confidence_label="High",
         created_at=now,
-    )
+    )]
 
-    messages = await ChatService(FakeDB(chat, [message], [evidence], [source])).list_messages(
+    messages = await ChatService(FakeDB(chat, [message], [source])).list_messages(
         user_id, chat.id
     )
 

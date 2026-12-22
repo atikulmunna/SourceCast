@@ -1,7 +1,9 @@
 import uuid
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.core.exceptions import ForbiddenException, NotFoundException, UnprocessableException
 from app.models.chat_message import ChatMessage
@@ -16,6 +18,19 @@ from app.schemas.chat import (
     EvidenceOut,
 )
 from app.services.citation_service import add_navigation_urls
+
+
+def _message_out(message: ChatMessage, evidence: list[EvidenceItem]) -> ChatMessageOut:
+    return ChatMessageOut(
+        id=message.id,
+        session_id=message.session_id,
+        user_id=message.user_id,
+        role=message.role,
+        content=message.content,
+        sequence_number=message.sequence_number,
+        created_at=message.created_at,
+        evidence=[EvidenceOut.model_validate(item) for item in evidence],
+    )
 
 
 class ChatService:
@@ -52,8 +67,15 @@ class ChatService:
             select(ChatMessage)
             .where(ChatMessage.session_id == session_id)
             .order_by(ChatMessage.sequence_number)
+            .options(selectinload(ChatMessage.evidence_items))
         )
-        return [await self._message_out(message) for message in result.scalars().all()]
+        messages = [
+            _message_out(message, message.evidence_items) for message in result.scalars().all()
+        ]
+        # One lookup for the whole chat: its answers mostly cite the same sources.
+        evidence = [item for message in messages for item in message.evidence]
+        await add_navigation_urls(self.db, user_id, evidence)
+        return messages
 
     async def add_message(
         self,
@@ -81,41 +103,26 @@ class ChatService:
         self.db.add(message)
         await self.db.flush()
 
-        for evidence in data.evidence:
-            self.db.add(
-                EvidenceItem(
-                    message_id=message.id,
-                    user_id=user_id,
-                    **evidence.model_dump(),
-                )
+        # Evidence is numbered [E1], [E2]... in the answer, so its order has to
+        # survive storage: each item is created a microsecond after the last.
+        now = datetime.now(timezone.utc)
+        items = [
+            EvidenceItem(
+                message_id=message.id,
+                user_id=user_id,
+                created_at=now + timedelta(microseconds=index),
+                **evidence.model_dump(),
             )
+            for index, evidence in enumerate(data.evidence)
+        ]
+        self.db.add_all(items)
 
         session.updated_at = message.created_at
         await self.db.commit()
         await self.db.refresh(message)
-        return await self._message_out(message)
-
-    async def _message_out(self, message: ChatMessage) -> ChatMessageOut:
-        result = await self.db.execute(
-            select(EvidenceItem)
-            .where(EvidenceItem.message_id == message.id)
-            .order_by(EvidenceItem.created_at)
-        )
-        evidence = [
-            EvidenceOut.model_validate(item)
-            for item in result.scalars().all()
-        ]
-        await add_navigation_urls(self.db, message.user_id, evidence)
-        return ChatMessageOut(
-            id=message.id,
-            session_id=message.session_id,
-            user_id=message.user_id,
-            role=message.role,
-            content=message.content,
-            sequence_number=message.sequence_number,
-            created_at=message.created_at,
-            evidence=evidence,
-        )
+        saved = _message_out(message, items)
+        await add_navigation_urls(self.db, user_id, saved.evidence)
+        return saved
 
     async def _get_owned_session(self, user_id: uuid.UUID, session_id: uuid.UUID) -> ChatSession:
         result = await self.db.execute(select(ChatSession).where(ChatSession.id == session_id))
