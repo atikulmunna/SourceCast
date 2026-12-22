@@ -2,8 +2,9 @@
 
 `/health` only says the API process is up, which is what the container
 healthcheck needs. `/health/ready` also checks that Postgres, Redis and Qdrant
-answer, for use after a start or deploy. It is not polled by Docker: a check
-every 30 seconds would keep the Neon compute awake and spend Upstash requests.
+answer and that OpenRouter accepts the API key, for use after a start or deploy.
+It is not polled by Docker: a check every 30 seconds would keep the Neon compute
+awake and spend Upstash requests.
 """
 
 from __future__ import annotations
@@ -19,6 +20,7 @@ from sqlalchemy import text
 from app.core.config import settings
 from app.db.session import engine
 from app.services import qdrant_service
+from app.services.openrouter_client import get_openrouter_client
 
 logger = logging.getLogger(__name__)
 
@@ -45,10 +47,16 @@ async def _check_qdrant() -> None:
     await qdrant_service.get_client().get_collections()
 
 
+async def _check_openrouter() -> None:
+    """An expired key breaks answers and ingestion while everything else looks fine."""
+    await get_openrouter_client().check_key()
+
+
 CHECKS: dict[str, Callable[[], Awaitable[None]]] = {
     "database": _check_database,
     "redis": _check_redis,
     "qdrant": _check_qdrant,
+    "openrouter": _check_openrouter,
 }
 
 _cache: tuple[float, dict[str, str]] | None = None

@@ -171,10 +171,12 @@ keepalive.
 every 30 seconds, so it checks nothing else: polling the managed services that
 often would keep the Neon compute awake and spend Upstash requests.
 
-`/health/ready` also checks that Postgres, Redis and Qdrant answer, and returns
-503 naming the one that does not (`"qdrant": "unavailable"`); the reason is in
-the backend log. Results are cached for 30 seconds. Check it after a start or
-deploy, for example when the free Qdrant cluster may have been suspended:
+`/health/ready` also checks that Postgres, Redis and Qdrant answer and that
+OpenRouter accepts the API key (free; it runs no model), and returns 503 naming
+the one that fails (`"qdrant": "unavailable"`); the reason is in the backend
+log. Results are cached for 30 seconds. Check it after a start or deploy: the
+free Qdrant cluster may have been suspended, or the OpenRouter key may have
+expired or used up its credit limit:
 
 ```sh
 curl https://<host>/health/ready

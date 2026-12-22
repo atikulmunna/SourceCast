@@ -225,3 +225,38 @@ async def test_shared_client_is_reused_and_closed(monkeypatch) -> None:
 
     await openrouter_client.close_openrouter_client()
     assert openrouter_client._client is None
+
+
+async def test_check_key_asks_about_the_key_without_spending() -> None:
+    handler = Recorder(httpx.Response(200, json={"data": {"limit": None, "limit_remaining": None}}))
+    client, _ = make_client(handler)
+
+    await client.check_key()
+
+    [request] = handler.requests
+    assert (request.method, request.url.path) == ("GET", "/api/v1/key")
+    assert request.headers["Authorization"] == "Bearer sk-or-test"
+
+
+@pytest.mark.parametrize(
+    ("response", "message"),
+    [
+        (httpx.Response(401, json={"error": {"code": 401, "message": "API key expired."}}), "rejected"),
+        (httpx.Response(200, json={"data": {"limit": 5, "limit_remaining": 0}}), "credit limit"),
+        (httpx.Response(200, json={"data": {"limit": 5, "limit_remaining": -0.01}}), "credit limit"),
+    ],
+)
+async def test_check_key_fails_for_a_key_that_cannot_be_used(response, message) -> None:
+    client, sleeps = make_client(Recorder(response))
+
+    with pytest.raises(UpstreamServiceException, match=message):
+        await client.check_key()
+    assert sleeps == []
+
+
+async def test_check_key_reports_an_unreachable_openrouter() -> None:
+    client, sleeps = make_client(Recorder(httpx.ConnectError("no route")))
+
+    with pytest.raises(UpstreamServiceException, match="unreachable"):
+        await client.check_key()
+    assert sleeps == []

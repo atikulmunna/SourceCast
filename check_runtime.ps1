@@ -23,7 +23,7 @@ if ($health.status -ne "ok") {
     throw "backend health check failed"
 }
 
-Write-Host "Checking that Postgres, Redis and Qdrant answer..."
+Write-Host "Checking that Postgres, Redis, Qdrant and OpenRouter are ready..."
 # Invoke-RestMethod throws on the 503 that /health/ready returns when one does not.
 $ready = Invoke-RestMethod -Uri "$BackendUrl/health/ready" -TimeoutSec 20
 if ($ready.status -ne "ok") {

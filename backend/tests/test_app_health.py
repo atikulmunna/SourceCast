@@ -28,7 +28,7 @@ def test_openapi_schema_exposes_health_route() -> None:
 @pytest.fixture
 def dependency_checks(monkeypatch):
     """Replace the real checks with ones that pass unless a test makes them fail."""
-    calls = {"database": 0, "redis": 0, "qdrant": 0}
+    calls = {"database": 0, "redis": 0, "qdrant": 0, "openrouter": 0}
     failing: set[str] = set()
 
     def make_check(name: str):
@@ -53,7 +53,7 @@ def test_readiness_reports_ok_when_every_dependency_answers(dependency_checks) -
     assert response.status_code == 200
     assert response.json() == {
         "status": "ok",
-        "checks": {"database": "ok", "redis": "ok", "qdrant": "ok"},
+        "checks": {"database": "ok", "redis": "ok", "qdrant": "ok", "openrouter": "ok"},
     }
 
 
@@ -69,7 +69,12 @@ def test_readiness_returns_503_naming_the_failed_dependency_without_details(
     assert response.status_code == 503
     assert response.json() == {
         "status": "unavailable",
-        "checks": {"database": "ok", "redis": "ok", "qdrant": "unavailable"},
+        "checks": {
+            "database": "ok",
+            "redis": "ok",
+            "qdrant": "unavailable",
+            "openrouter": "ok",
+        },
     }
     assert "secret" not in response.text
 
@@ -81,7 +86,7 @@ def test_readiness_reuses_a_recent_result(dependency_checks) -> None:
     client.get("/health/ready")
     client.get("/health/ready")
 
-    assert calls == {"database": 1, "redis": 1, "qdrant": 1}
+    assert calls == {"database": 1, "redis": 1, "qdrant": 1, "openrouter": 1}
 
 
 @pytest.mark.asyncio
@@ -94,4 +99,19 @@ async def test_readiness_check_times_out_a_hanging_dependency(monkeypatch) -> No
     health_service.reset_cache()
 
     assert await health_service.check_dependencies() == {"qdrant": "unavailable"}
+    health_service.reset_cache()
+
+
+def test_readiness_covers_every_service_the_app_needs() -> None:
+    assert set(health_service.CHECKS) == {"database", "redis", "qdrant", "openrouter"}
+
+
+@pytest.mark.asyncio
+async def test_readiness_reports_a_missing_openrouter_key(monkeypatch) -> None:
+    # conftest.py blanks the key.
+    check = health_service.CHECKS["openrouter"]
+    monkeypatch.setattr(health_service, "CHECKS", {"openrouter": check})
+    health_service.reset_cache()
+
+    assert await health_service.check_dependencies() == {"openrouter": "unavailable"}
     health_service.reset_cache()

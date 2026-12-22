@@ -18,7 +18,7 @@
 		reverse_proxy backend:8000
 	}
 
-	# /health (liveness) and /health/ready (Postgres, Redis and Qdrant answer).
+	# /health (liveness) and /health/ready (the services the app needs).
 	handle /health* {
 		reverse_proxy backend:8000
 	}

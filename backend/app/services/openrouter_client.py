@@ -99,6 +99,25 @@ class OpenRouterClient:
             timeout=timeout_seconds,
         )
 
+    async def check_key(self) -> None:
+        """Raise UpstreamServiceException unless the key works and has credit left.
+
+        Free: it reads the key's own details and runs no model. Not retried, so a
+        readiness check answers quickly.
+        """
+        try:
+            response = await self._http.get("key")
+        except httpx.HTTPError as exc:
+            raise _failure("key check", "OpenRouter is unreachable") from exc
+        body = _json_body(response)
+        if response.status_code >= 400:
+            error = body.get("error") if isinstance(body.get("error"), dict) else None
+            raise _failure("key check", _reason(response.status_code, error))
+        data = body.get("data")
+        remaining = data.get("limit_remaining") if isinstance(data, dict) else None
+        if isinstance(remaining, int | float) and remaining <= 0:
+            raise _failure("key check", "the key's credit limit is used up")
+
     async def aclose(self) -> None:
         await self._http.aclose()
 

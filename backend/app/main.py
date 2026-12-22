@@ -56,7 +56,7 @@ def create_app() -> FastAPI:
 
     @app.get("/health/ready", tags=["health"])
     async def readiness_check() -> JSONResponse:
-        """Readiness: Postgres, Redis and Qdrant all answer. 503 if any does not."""
+        """Readiness: Postgres, Redis, Qdrant and the OpenRouter key all work, else 503."""
         checks = await health_service.check_dependencies()
         ready = all(result == "ok" for result in checks.values())
         return JSONResponse(
