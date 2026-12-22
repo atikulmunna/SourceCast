@@ -1,5 +1,7 @@
 import asyncio
+import importlib
 import os
+import pkgutil
 
 # ── Load app settings ──────────────────────────────────────────────────────────
 import sys
@@ -13,22 +15,14 @@ from alembic import context
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-import app.models.chat_message  # noqa: F401, E402
-import app.models.chat_session  # noqa: F401, E402
-import app.models.evidence_item  # noqa: F401, E402
-import app.models.ingestion_job  # noqa: F401, E402
-import app.models.ingestion_usage  # noqa: F401, E402
-import app.models.knowledge_space  # noqa: F401, E402
-import app.models.refresh_token  # noqa: F401, E402
-import app.models.source  # noqa: F401, E402
-import app.models.source_space  # noqa: F401, E402
-import app.models.transcript_chunk  # noqa: F401, E402
-import app.models.transcript_segment  # noqa: F401, E402
-
-# Import all models so Alembic can detect them
-import app.models.user  # noqa: F401, E402
+import app.models  # noqa: E402
 from app.core.config import settings  # noqa: E402
 from app.db.base import Base  # noqa: E402
+
+# Load every model, so autogenerate sees all tables. A list kept by hand missed two
+# of them, and a generated migration would have dropped their tables.
+for module in pkgutil.iter_modules(app.models.__path__):
+    importlib.import_module(f"app.models.{module.name}")
 
 # ── Alembic config ─────────────────────────────────────────────────────────────
 config = context.config

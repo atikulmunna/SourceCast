@@ -37,7 +37,9 @@ class Source(Base):
     language: Mapped[str] = mapped_column(String(20), nullable=False, default="auto")
 
     # Status
-    status: Mapped[str] = mapped_column(String(40), nullable=False, default=SourceStatus.PENDING)
+    status: Mapped[str] = mapped_column(
+        String(40), nullable=False, default=SourceStatus.PENDING, index=True
+    )
     transcript_status: Mapped[str] = mapped_column(
         String(40), nullable=False, default=TranscriptStatus.NOT_STARTED
     )
