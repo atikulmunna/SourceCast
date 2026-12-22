@@ -31,6 +31,9 @@ can inspect the supporting passage and return to the source.
 - Ask source-scoped or workspace-scoped questions.
 - Return answers with cited evidence cards, confidence labels, and timestamp
   links, or say plainly that the sources do not answer the question.
+- Back each citation with a word-for-word quote that is checked against the
+  transcript, and play the source from the moment it is said.
+- Stream chat answers as they are written.
 - Run every model call (answers, transcription, embeddings) through one
   OpenRouter key, with each model chosen on a small evaluation set.
 - Manage private accounts, knowledge spaces, saved chats, comparisons, saved
@@ -231,8 +234,9 @@ python -m evals.run_eval --chat settings
 ```
 
 With the current defaults, all 25 answerable questions get an answer citing the
-right moment, all 5 unanswerable ones are refused, and an answer costs about
-$0.0004. The transcripts are cached locally and not committed.
+right moment, all 5 unanswerable ones are refused, at least 97% of the quotes are
+word for word in the transcript (the rest are marked as such), and an answer
+costs about $0.0003. The transcripts are cached locally and not committed.
 
 ## Verification
 
