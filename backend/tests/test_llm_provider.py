@@ -124,3 +124,12 @@ async def test_building_the_provider_needs_no_key_until_it_is_called() -> None:
 
     with pytest.raises(UpstreamServiceException, match="OPENROUTER_API_KEY is not configured"):
         await provider.generate(MESSAGES)
+
+
+def test_reasoning_effort_is_sent_only_when_set() -> None:
+    messages = [{"role": "user", "content": "Hi"}]
+
+    low = OpenRouterAnswerProvider(model="m", reasoning_effort="low").payload(messages)
+
+    assert low["reasoning"] == {"effort": "low"}
+    assert "reasoning" not in OpenRouterAnswerProvider(model="m").payload(messages)

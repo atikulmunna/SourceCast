@@ -22,10 +22,24 @@ export interface ChatCompletedEvent {
   insufficient_evidence: boolean;
 }
 
+export interface ChatErrorEvent {
+  event: "chat.error";
+  session_id: string;
+  message: string;
+}
+
+/** What callers see; a chat.error is thrown instead. Deltas add to each other. */
 export type ChatStreamEvent =
   | ChatStartedEvent
   | ChatDeltaEvent
   | ChatCompletedEvent;
+
+/** The API's own message for a refused request, such as a rate limit. */
+async function refusalMessage(response: Response) {
+  const body: unknown = await response.json().catch(() => null);
+  const detail = body && typeof body === "object" && "detail" in body ? body.detail : null;
+  return typeof detail === "string" ? detail : `Chat stream failed with status ${response.status}`;
+}
 
 function postQuestion(sessionId: string, question: string, signal?: AbortSignal) {
   const token =
@@ -60,12 +74,13 @@ export async function streamChatTurn(
   }
 
   if (!response.ok || !response.body) {
-    throw new Error(`Chat stream failed with status ${response.status}`);
+    throw new Error(await refusalMessage(response));
   }
 
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
+  let completed = false;
 
   while (true) {
     const { value, done } = await reader.read();
@@ -75,10 +90,14 @@ export async function streamChatTurn(
 
     for (const message of parsed.messages) {
       if (typeof message.data === "object" && message.data !== null) {
-        onEvent(message.data as ChatStreamEvent);
+        const event = message.data as ChatStreamEvent | ChatErrorEvent;
+        if (event.event === "chat.error") throw new Error(event.message);
+        completed ||= event.event === "chat.completed";
+        onEvent(event);
       }
     }
 
     if (done) break;
   }
+  if (!completed) throw new Error("The answer was cut off. Please ask again.");
 }

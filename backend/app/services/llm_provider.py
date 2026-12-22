@@ -8,6 +8,7 @@ slug in `CHAT_MODEL` skips the router.
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
 from typing import Any, Protocol
 
 from app.core.config import settings
@@ -20,6 +21,8 @@ AUTO_ROUTER = "openrouter/auto"
 class AnswerProvider(Protocol):
     async def generate(self, messages: list[dict[str, str]]) -> str: ...
 
+    def stream(self, messages: list[dict[str, str]]) -> AsyncIterator[str]: ...
+
 
 class OpenRouterAnswerProvider:
     def __init__(
@@ -30,6 +33,7 @@ class OpenRouterAnswerProvider:
         allowed_models: list[str] | None = None,
         max_prompt_price: float = 0.0,
         max_completion_price: float = 0.0,
+        reasoning_effort: str = "",
         client: OpenRouterClient | None = None,
     ) -> None:
         self.model = model
@@ -37,6 +41,7 @@ class OpenRouterAnswerProvider:
         self.allowed_models = allowed_models or []
         self.max_prompt_price = max_prompt_price
         self.max_completion_price = max_completion_price
+        self.reasoning_effort = reasoning_effort
         self._client = client
 
     def payload(self, messages: list[dict[str, str]]) -> dict[str, Any]:
@@ -46,6 +51,8 @@ class OpenRouterAnswerProvider:
             if self.allowed_models:
                 plugin["allowed_models"] = self.allowed_models
             body["plugins"] = [plugin]
+        if self.reasoning_effort:
+            body["reasoning"] = {"effort": self.reasoning_effort}
         max_price = {
             key: value
             for key, value in (
@@ -69,6 +76,11 @@ class OpenRouterAnswerProvider:
             raise UpstreamServiceException("OpenRouter chat failed: the model returned an empty answer")
         return content.strip()
 
+    async def stream(self, messages: list[dict[str, str]]) -> AsyncIterator[str]:
+        client = self._client or get_openrouter_client()
+        async for text in client.chat_completion_stream(self.payload(messages)):
+            yield text
+
 
 def get_answer_provider() -> AnswerProvider:
     return OpenRouterAnswerProvider(
@@ -77,4 +89,5 @@ def get_answer_provider() -> AnswerProvider:
         allowed_models=settings.chat_allowed_models,
         max_prompt_price=settings.CHAT_MAX_PROMPT_PRICE,
         max_completion_price=settings.CHAT_MAX_COMPLETION_PRICE,
+        reasoning_effort=settings.CHAT_REASONING_EFFORT,
     )

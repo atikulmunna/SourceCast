@@ -30,9 +30,11 @@ class FakeAnswerService:
     def __init__(self, user_id):
         self.user_id = user_id
 
-    async def answer(self, question, **kwargs):
+    async def stream(self, question, **kwargs):
         self.calls.append((self.user_id, question, kwargs))
-        return AskQuestionResponse(
+        yield "Grounded "
+        yield "answer."
+        yield AskQuestionResponse(
             answer="Grounded answer.",
             evidence=[
                 EvidenceHit(
@@ -61,10 +63,17 @@ async def test_answer_persists_question_grounded_reply_and_evidence(monkeypatch)
     user_id = uuid.uuid4()
     session_id = uuid.uuid4()
 
-    turn = await streamed_chat_service.StreamedChatService(
+    service = streamed_chat_service.StreamedChatService(
         object(), answer_service_factory=FakeAnswerService
-    ).answer(user_id, session_id, ChatTurnRequest(question="What happened?"))
+    )
+    *shown, turn = [
+        item
+        async for item in service.stream(
+            user_id, session_id, ChatTurnRequest(question="What happened?")
+        )
+    ]
 
+    assert shown == ["Grounded ", "answer."]
     assert turn.assistant_message.content == "Grounded answer."
     assert [call[0] for call in FakeChatService.calls] == [
         "get_session",
@@ -90,8 +99,8 @@ async def test_answer_persists_refusal_without_evidence(monkeypatch) -> None:
         def __init__(self, user_id):
             self.user_id = user_id
 
-        async def answer(self, question, **kwargs):
-            return AskQuestionResponse(
+        async def stream(self, question, **kwargs):
+            yield AskQuestionResponse(
                 answer="I could not find enough support.",
                 evidence=[],
                 insufficient_evidence=True,
@@ -100,11 +109,40 @@ async def test_answer_persists_refusal_without_evidence(monkeypatch) -> None:
     monkeypatch.setattr(streamed_chat_service, "ChatService", FakeChatService)
     FakeChatService.calls = []
 
-    turn = await streamed_chat_service.StreamedChatService(
+    service = streamed_chat_service.StreamedChatService(
         object(), answer_service_factory=RefusingAnswerService
-    ).answer(uuid.uuid4(), uuid.uuid4(), ChatTurnRequest(question="Unknown topic?"))
+    )
+    [turn] = [
+        item
+        async for item in service.stream(
+            uuid.uuid4(), uuid.uuid4(), ChatTurnRequest(question="Unknown topic?")
+        )
+    ]
 
     assistant_create = FakeChatService.calls[2][3]
     assert turn.insufficient_evidence is True
     assert assistant_create.role == "assistant"
     assert assistant_create.evidence == []
+
+
+@pytest.mark.asyncio
+async def test_a_failed_answer_saves_neither_question_nor_answer(monkeypatch) -> None:
+    class FailingAnswerService:
+        def __init__(self, user_id):
+            pass
+
+        async def stream(self, question, **kwargs):
+            yield "Half"
+            raise RuntimeError("the model died")
+
+    monkeypatch.setattr(streamed_chat_service, "ChatService", FakeChatService)
+    FakeChatService.calls = []
+    service = streamed_chat_service.StreamedChatService(
+        object(), answer_service_factory=FailingAnswerService
+    )
+
+    with pytest.raises(RuntimeError):
+        async for _ in service.stream(uuid.uuid4(), uuid.uuid4(), ChatTurnRequest(question="What?")):
+            pass
+
+    assert [call[0] for call in FakeChatService.calls] == ["get_session"]

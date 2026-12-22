@@ -28,6 +28,7 @@ Use this checklist before setting `ENVIRONMENT=production`.
 | `CHAT_MODEL` | `openrouter/auto` (the Auto Router) or a fixed model slug. |
 | `CHAT_ALLOWED_MODELS` | Comma-separated models the Auto Router may pick; wildcards such as `deepseek/deepseek-v4.1-flash*` work. |
 | `CHAT_COST_TIER` | Auto Router policy: `low`, `medium` or `high`. Default `low`. |
+| `CHAT_REASONING_EFFORT` | How much the model thinks before it writes: `minimal`, `low`, `medium`, `high`, or empty for the model's own default. Default `low`: on a broad question it halved the wait for the first words with the same eval scores. |
 | `CHAT_MAX_PROMPT_PRICE`, `CHAT_MAX_COMPLETION_PRICE` | Price cap in USD per million tokens; `0` means no cap. |
 | `EMBEDDING_MODEL`, `EMBEDDING_DIMENSIONS` | Embedding model and its vector size. Changing either starts a new collection (see below). |
 | `TRANSCRIPTION_MODEL` | Whisper model that returns `verbose_json` segments. |

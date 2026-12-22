@@ -9,10 +9,11 @@ what it cost, so spend is visible per request.
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import random
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -63,12 +64,96 @@ class OpenRouterClient:
             timeout=timeout_seconds,
             transport=transport,
         )
+        self._timeout_seconds = timeout_seconds
         self._max_retries = max_retries
         self._backoff_seconds = backoff_seconds
         self._sleep = sleep
 
     async def chat_completion(self, payload: dict[str, Any]) -> OpenRouterResponse:
         return await self._post("chat/completions", operation="chat", json=payload)
+
+    async def chat_completion_stream(self, payload: dict[str, Any]) -> AsyncIterator[str]:
+        """Yield the answer's text as the model writes it.
+
+        Failures are retried like any other call, but only until the first text:
+        after that a retry would start the answer over in front of the user.
+        """
+        started = time.monotonic()
+        attempt = 0
+        while True:
+            attempt += 1
+            retry: tuple[str, str | None] | None = None
+            retries_left = attempt <= self._max_retries
+            sent, done, answering = False, False, False
+            model: str | None = None
+            cost: float | None = None
+            last_text = time.monotonic()
+            try:
+                async with self._http.stream(
+                    "POST", "chat/completions", json={**payload, "stream": True}
+                ) as response:
+                    if response.status_code >= 400:
+                        await response.aread()
+                        body = _json_body(response)
+                        error = body.get("error") if isinstance(body.get("error"), dict) else None
+                        if response.status_code not in RETRYABLE_STATUSES or not retries_left:
+                            logger.warning("openrouter chat failed: status=%s", response.status_code)
+                            raise _failure("chat", _reason(response.status_code, error))
+                        retry = (f"HTTP {response.status_code}", response.headers.get("Retry-After"))
+                    else:
+                        answering = True
+                        async for line in response.aiter_lines():
+                            # Keep-alive comments and the model's thinking reset the read
+                            # timeout, so a reply that never comes needs its own limit.
+                            if time.monotonic() - last_text > self._timeout_seconds:
+                                raise _failure("chat", "the model took too long to answer")
+                            if not line.startswith("data:"):
+                                continue
+                            data = line[len("data:") :].strip()
+                            if data == "[DONE]":
+                                done = True
+                                break
+                            chunk = _json_object(data)
+                            model = chunk.get("model") or model
+                            cost = _cost(chunk) if _cost(chunk) is not None else cost
+                            error = chunk.get("error")
+                            if isinstance(error, dict):
+                                code = _int(error.get("code")) or 502
+                                logger.warning("openrouter chat failed mid-answer: %s", code)
+                                if sent or code not in RETRYABLE_STATUSES or not retries_left:
+                                    raise _failure("chat", _reason(code, error))
+                                retry = (f"HTTP {code}", None)
+                                break
+                            text = _delta_text(chunk)
+                            if text:
+                                sent = True
+                                yield text
+                                last_text = time.monotonic()
+            except RETRYABLE_TRANSPORT_ERRORS as exc:
+                if not retries_left:
+                    raise _failure("chat", "OpenRouter is unreachable") from exc
+                retry = (type(exc).__name__, None)
+            except httpx.TimeoutException as exc:
+                raise _failure("chat", "OpenRouter timed out") from exc
+            except httpx.HTTPError as exc:
+                raise _failure("chat", "the connection was lost while answering") from exc
+            finally:
+                # Also when the reader leaves early: that attempt may be billed too.
+                if answering:
+                    spend_tracker.record("chat", cost)
+            if retry:
+                await self._wait("chat", attempt, *retry)
+                continue
+            if not done:
+                raise _failure("chat", "the connection was lost while answering")
+            logger.info(
+                "openrouter chat (stream) model=%s cost=%s attempts=%d latency_ms=%d",
+                model,
+                cost,
+                attempt,
+                (time.monotonic() - started) * 1000,
+            )
+            return
 
     async def embeddings(self, *, model: str, inputs: list[str]) -> OpenRouterResponse:
         return await self._post(
@@ -239,6 +324,23 @@ def _json_body(response: httpx.Response) -> dict[str, Any]:
     except ValueError:
         return {}
     return body if isinstance(body, dict) else {}
+
+
+def _json_object(text: str) -> dict[str, Any]:
+    try:
+        value = json.loads(text)
+    except ValueError:
+        return {}
+    return value if isinstance(value, dict) else {}
+
+
+def _delta_text(chunk: dict[str, Any]) -> str:
+    """The answer text in a stream chunk; reasoning and role chunks have none."""
+    try:
+        content = chunk["choices"][0]["delta"]["content"]
+    except (KeyError, IndexError, TypeError):
+        return ""
+    return content if isinstance(content, str) else ""
 
 
 def _cost(body: dict[str, Any]) -> float | None:

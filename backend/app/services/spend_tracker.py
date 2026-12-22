@@ -58,7 +58,12 @@ def track(label: str) -> Iterator[Spend]:
     try:
         yield spend
     finally:
-        _current.reset(token)
+        try:
+            _current.reset(token)
+        except ValueError:
+            # A stream whose reader left can be closed from another context, where
+            # there is nothing to restore.
+            pass
         if spend.calls:
             logger.info(
                 "spend %s calls=%d cost=$%.6f unpriced=%d by_operation=%s",

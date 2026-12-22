@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, MessageSquare, Plus, Send, Trash2 } from "lucide-react";
 import api from "@/lib/api";
@@ -8,6 +8,14 @@ import { streamChatTurn } from "@/lib/chatSse";
 import { ChatMessage, ChatSession, getErrorMessage } from "@/lib/types";
 import { EvidenceCitation } from "@/components/evidence/EvidenceCitation";
 import { SaveInsightButton } from "@/components/insights/SaveInsightButton";
+
+/** A question being answered. It is saved together with its answer at the end. */
+interface PendingTurn {
+  /** Null until the first question of a new chat has created its session. */
+  sessionId: string | null;
+  question: string;
+  answer: string;
+}
 
 interface SpaceChatPanelProps {
   spaceId: string;
@@ -17,9 +25,10 @@ interface SpaceChatPanelProps {
 export function SpaceChatPanel({ spaceId, enabled }: SpaceChatPanelProps) {
   const queryClient = useQueryClient();
   const [session, setSession] = useState<ChatSession | null>(null);
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [question, setQuestion] = useState("");
-  const [streamedAnswer, setStreamedAnswer] = useState("");
+  const [pending, setPending] = useState<PendingTurn | null>(null);
+  const logRef = useRef<HTMLDivElement>(null);
+  const pendingRef = useRef<HTMLDivElement>(null);
   const [asking, setAsking] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -33,7 +42,7 @@ export function SpaceChatPanel({ spaceId, enabled }: SpaceChatPanelProps) {
     },
   });
 
-  const { data: persistedMessages = [], isLoading: messagesLoading } = useQuery<ChatMessage[]>({
+  const { data: messages = [], isLoading: messagesLoading } = useQuery<ChatMessage[]>({
     queryKey: ["chatMessages", session?.id],
     queryFn: async () => {
       const { data } = await api.get<ChatMessage[]>(`/chat/sessions/${session?.id}/messages`);
@@ -42,7 +51,15 @@ export function SpaceChatPanel({ spaceId, enabled }: SpaceChatPanelProps) {
     enabled: Boolean(session?.id),
   });
 
-  const visibleMessages = session && !asking ? persistedMessages : messages;
+  // Only in its own chat: the user can open another one while it is answered.
+  const pendingHere = pending?.sessionId === (session?.id ?? null) ? pending : null;
+  const pendingQuestion = pendingHere?.question;
+  // Bring a new question to the top of the log, so its answer grows below it.
+  useEffect(() => {
+    if (pendingQuestion && logRef.current && pendingRef.current) {
+      logRef.current.scrollTop = pendingRef.current.offsetTop - logRef.current.offsetTop;
+    }
+  }, [pendingQuestion]);
 
   const ask = async (event: FormEvent) => {
     event.preventDefault();
@@ -51,7 +68,8 @@ export function SpaceChatPanel({ spaceId, enabled }: SpaceChatPanelProps) {
 
     setAsking(true);
     setError(null);
-    setStreamedAnswer("");
+    setPending({ sessionId: session?.id ?? null, question: trimmedQuestion, answer: "" });
+    setQuestion("");
     try {
       let activeSession = session;
       if (!activeSession) {
@@ -61,44 +79,45 @@ export function SpaceChatPanel({ spaceId, enabled }: SpaceChatPanelProps) {
         });
         activeSession = data;
         setSession(data);
+        setPending((turn) => turn && { ...turn, sessionId: data.id });
         await queryClient.invalidateQueries({ queryKey: ["chatSessions", spaceId] });
       }
 
-      setQuestion("");
+      const messagesKey = ["chatMessages", activeSession.id];
       await streamChatTurn(activeSession.id, trimmedQuestion, (streamEvent) => {
         if (streamEvent.event === "chat.delta") {
-          setStreamedAnswer(streamEvent.content);
+          setPending((turn) => turn && { ...turn, answer: turn.answer + streamEvent.content });
         }
         if (streamEvent.event === "chat.completed") {
-          setMessages((current) => [
+          queryClient.setQueryData<ChatMessage[]>(messagesKey, (current = []) => [
             ...current,
             streamEvent.user_message,
             streamEvent.assistant_message,
           ]);
-          setStreamedAnswer("");
+          setPending(null);
         }
       });
       await queryClient.invalidateQueries({ queryKey: ["chatSessions", spaceId] });
-      await queryClient.invalidateQueries({ queryKey: ["chatMessages", activeSession.id] });
+      await queryClient.invalidateQueries({ queryKey: messagesKey });
     } catch (err) {
+      // Nothing was saved, so hand the question back to be asked again.
+      setQuestion((current) => current || trimmedQuestion);
       setError(getErrorMessage(err) === "An unexpected error occurred" && err instanceof Error
         ? err.message
         : getErrorMessage(err));
     } finally {
+      setPending(null);
       setAsking(false);
     }
   };
 
   const startNewChat = () => {
     setSession(null);
-    setMessages([]);
-    setStreamedAnswer("");
     setError(null);
   };
 
   const resumeSession = (nextSession: ChatSession) => {
     setSession(nextSession);
-    setStreamedAnswer("");
     setError(null);
   };
 
@@ -175,27 +194,34 @@ export function SpaceChatPanel({ spaceId, enabled }: SpaceChatPanelProps) {
         </aside>
 
         <div className="rounded-lg overflow-hidden" style={{ background: "var(--bg-card)", border: "1px solid var(--border)" }}>
-          <div className="min-h-48 max-h-[520px] overflow-y-auto p-4 space-y-4">
-            {messagesLoading && session ? (
+          <div ref={logRef} className="min-h-48 max-h-[520px] overflow-y-auto p-4 space-y-4">
+            {messagesLoading && session && !pendingHere ? (
               <div className="flex items-center gap-2 text-sm" style={{ color: "var(--text-muted)" }}>
                 <Loader2 size={15} className="animate-spin" />
                 Loading chat history
               </div>
-            ) : visibleMessages.length === 0 && !streamedAnswer ? (
+            ) : messages.length === 0 && !pendingHere ? (
               <p className="text-sm" style={{ color: "var(--text-muted)" }}>
                 {enabled
                   ? "Ask a question across the indexed sources in this space."
                   : "Add and index a source before starting a research chat."}
               </p>
             ) : (
-              visibleMessages.map((message) => <ChatBubble key={message.id} message={message} spaceId={spaceId} />)
+              messages.map((message) => <ChatBubble key={message.id} message={message} spaceId={spaceId} />)
             )}
-            {streamedAnswer && (
-              <div className="max-w-3xl">
-                <p className="text-sm leading-relaxed">{streamedAnswer}</p>
+            {pendingHere && (
+              <div ref={pendingRef} className="flex justify-end">
+                <p className="max-w-xl rounded-lg px-3 py-2 text-sm leading-relaxed" style={{ background: "rgba(0,122,255,0.1)" }}>
+                  {pendingHere.question}
+                </p>
               </div>
             )}
-            {asking && !streamedAnswer && (
+            {pendingHere?.answer && (
+              <div className="max-w-3xl" aria-live="polite" aria-busy="true">
+                <p className="text-sm leading-relaxed">{pendingHere.answer}</p>
+              </div>
+            )}
+            {pendingHere && !pendingHere.answer && (
               <div className="flex items-center gap-2 text-sm" style={{ color: "var(--text-muted)" }}>
                 <Loader2 size={15} className="animate-spin" />
                 Searching indexed evidence

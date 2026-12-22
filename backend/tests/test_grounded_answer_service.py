@@ -163,3 +163,42 @@ async def test_a_reply_with_only_quotes_is_an_empty_answer() -> None:
 
     with pytest.raises(UpstreamServiceException, match="empty answer"):
         await service.answer("What does it say?")
+
+
+class StreamingProvider:
+    def __init__(self, *chunks):
+        self.chunks = chunks
+
+    async def stream(self, messages):
+        for chunk in self.chunks:
+            yield chunk
+
+
+async def _stream(hits, *chunks):
+    service = GroundedAnswerService(
+        uuid.uuid4(), retrieval=Retrieval(hits), provider=StreamingProvider(*chunks)
+    )
+    return [item async for item in service.stream("What does it say?")]
+
+
+async def test_stream_shows_the_answer_and_ends_with_the_finished_response() -> None:
+    *shown, response = await _stream(
+        [hit("Evidence text here.")], "It says ", "so [E1] [E8].", "\n\nQUO", 'TES:\n[E1] "Evidence', ' text here"'
+    )
+
+    assert "".join(shown) == "It says so [E1] [E8]."
+    assert response.answer == "It says so [E1]."
+    assert response.evidence[0].quote_verified is True
+
+
+async def test_stream_of_the_marker_shows_nothing_but_the_no_evidence_answer() -> None:
+    [response] = await _stream([hit()], "INSUFFI", "CIENT_EVIDENCE")
+
+    assert response.insufficient_evidence is True
+    assert response.answer == NO_EVIDENCE_ANSWER
+
+
+async def test_stream_without_evidence_does_not_call_the_model() -> None:
+    [response] = await _stream([])
+
+    assert response.insufficient_evidence is True

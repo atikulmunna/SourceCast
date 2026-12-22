@@ -5,7 +5,7 @@ import httpx
 import pytest
 
 from app.core.exceptions import UpstreamServiceException
-from app.services import openrouter_client
+from app.services import openrouter_client, spend_tracker
 from app.services.openrouter_client import OpenRouterClient, get_openrouter_client
 
 CHAT_OK = {
@@ -259,4 +259,100 @@ async def test_check_key_reports_an_unreachable_openrouter() -> None:
 
     with pytest.raises(UpstreamServiceException, match="unreachable"):
         await client.check_key()
+    assert sleeps == []
+
+
+# ── Streaming ──────────────────────────────────────────────────────────────────
+
+
+def sse(*events, done: bool = True) -> httpx.Response:
+    lines = [": OPENROUTER PROCESSING", ""]
+    for event in events:
+        lines += [f"data: {json.dumps(event)}", ""]
+    if done:
+        lines += ["data: [DONE]", ""]
+    return httpx.Response(200, text="\n".join(lines))
+
+
+def delta(content: str, **extra) -> dict:
+    return {"model": "openai/gpt-6-luna", "choices": [{"delta": {"content": content}}], **extra}
+
+
+async def read(client) -> list[str]:
+    return [text async for text in client.chat_completion_stream({"model": "m", "messages": []})]
+
+
+async def test_stream_yields_text_and_records_the_cost_of_the_last_chunk() -> None:
+    reasoning = {"choices": [{"delta": {"content": "", "reasoning": "thinking"}}]}
+    handler = Recorder(sse(reasoning, delta("Hel"), delta("lo"), delta("", usage={"cost": 0.0003})))
+    client, _ = make_client(handler)
+
+    with spend_tracker.track("chat") as spend:
+        assert await read(client) == ["Hel", "lo"]
+
+    assert json.loads(handler.requests[0].content)["stream"] is True
+    assert (spend.calls, spend.unpriced, spend.cost) == (1, 0, 0.0003)
+
+
+@pytest.mark.parametrize(
+    "first",
+    [
+        error(429),
+        httpx.ConnectError("refused"),
+        sse({"error": {"code": 502, "message": "provider died"}}, done=False),
+    ],
+)
+async def test_stream_failures_before_any_text_are_retried(first) -> None:
+    client, sleeps = make_client(Recorder(first, sse(delta("Answer"))))
+
+    assert await read(client) == ["Answer"]
+    assert len(sleeps) == 1
+
+
+@pytest.mark.parametrize(
+    ("response", "message"),
+    [
+        (sse(delta("Half"), {"error": {"code": 502, "message": "died"}}, done=False), "unavailable"),
+        (sse(delta("Half"), done=False), "connection was lost"),
+    ],
+)
+async def test_stream_failures_after_text_are_not_retried(response, message) -> None:
+    client, sleeps = make_client(Recorder(response))
+    seen = []
+
+    with pytest.raises(UpstreamServiceException, match=message):
+        async for text in client.chat_completion_stream({"messages": []}):
+            seen.append(text)
+
+    assert seen == ["Half"]
+    assert sleeps == []
+
+
+async def test_stream_reports_a_rejected_key_without_retrying() -> None:
+    client, sleeps = make_client(Recorder(error(401)))
+
+    with pytest.raises(UpstreamServiceException, match="API key was rejected"):
+        await read(client)
+    assert sleeps == []
+
+
+async def test_a_stream_the_reader_leaves_counts_as_an_unpriced_call() -> None:
+    client, _ = make_client(Recorder(sse(delta("One"), delta("Two"))))
+
+    with spend_tracker.track("chat") as spend:
+        stream = client.chat_completion_stream({"messages": []})
+        assert await anext(stream) == "One"
+        await stream.aclose()
+
+    assert (spend.calls, spend.unpriced) == (1, 1)
+
+
+async def test_a_model_that_only_thinks_is_given_up_on(monkeypatch) -> None:
+    clock = iter(range(0, 1000, 3))  # every look at the clock is 3 seconds later
+    monkeypatch.setattr(openrouter_client.time, "monotonic", lambda: next(clock))
+    thinking = {"choices": [{"delta": {"content": "", "reasoning": "hmm"}}]}
+    client, sleeps = make_client(Recorder(sse(*[thinking] * 20, delta("Too late"))))
+
+    with pytest.raises(UpstreamServiceException, match="took too long to answer"):
+        await read(client)
     assert sleeps == []

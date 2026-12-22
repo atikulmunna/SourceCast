@@ -123,6 +123,10 @@ class Settings(BaseSettings):
     CHAT_MODEL: str = "openrouter/auto"
     CHAT_ALLOWED_MODELS: str = "openai/gpt-6-luna,deepseek/deepseek-v4.1-flash*"
     CHAT_COST_TIER: Literal["low", "medium", "high"] = "low"
+    # How much the model thinks before it writes; empty leaves it to the model. On
+    # a broad question `low` halved the median wait for the first words (5.2 s
+    # against 11.4 s) with the same eval scores (2026-12-22).
+    CHAT_REASONING_EFFORT: Literal["", "minimal", "low", "medium", "high"] = "low"
     CHAT_MAX_PROMPT_PRICE: float = 0.5  # USD per million tokens; 0 means no cap
     CHAT_MAX_COMPLETION_PRICE: float = 2.0  # USD per million tokens; 0 means no cap
     # Fixed models: every vector in an index must come from the same model.

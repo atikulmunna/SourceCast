@@ -6,6 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 from app.api.v1 import chat
+from app.core.exceptions import NotFoundException, UpstreamServiceException
 from app.schemas.chat import ChatMessageCreate, ChatMessageOut, ChatSessionCreate, ChatTurnRequest
 from app.services.streamed_chat_service import CompletedChatTurn
 
@@ -101,12 +102,15 @@ async def test_ask_session_streams_answer_and_persisted_messages(monkeypatch) ->
         def __init__(self, db):
             self.db = db
 
-        async def answer(self, user_id, requested_session_id, data):
+        async def stream(self, user_id, requested_session_id, data):
             assert user_id == user.id
             assert requested_session_id == session_id
             assert data.question == "What happened?"
-            return CompletedChatTurn(user_message, assistant_message, False)
+            yield "Grounded "
+            yield "answer."
+            yield CompletedChatTurn(user_message, assistant_message, False)
 
+    monkeypatch.setattr(chat, "ChatService", FakeChatService)
     monkeypatch.setattr(chat, "StreamedChatService", FakeStreamedChatService)
     response = await chat.ask_session(
         session_id,
@@ -114,15 +118,71 @@ async def test_ask_session_streams_answer_and_persisted_messages(monkeypatch) ->
         user,
         object(),
     )
-    events = []
-    async for chunk in response.body_iterator:
-        lines = chunk.strip().splitlines()
-        events.append((lines[0].removeprefix("event: "), json.loads(lines[1][6:])))
+    events = await _events(response)
 
-    assert [event[0] for event in events] == [
+    assert [event["event"] for event in events] == [
         "chat.started",
+        "chat.delta",
         "chat.delta",
         "chat.completed",
     ]
-    assert events[1][1]["content"] == "Grounded answer."
-    assert events[2][1]["assistant_message"]["id"] == str(assistant_message.id)
+    assert [event["content"] for event in events[1:3]] == ["Grounded ", "answer."]
+    assert events[3]["assistant_message"]["id"] == str(assistant_message.id)
+
+
+async def _events(response) -> list[dict]:
+    events = []
+    async for chunk in response.body_iterator:
+        name, data = chunk.strip().splitlines()
+        event = json.loads(data.removeprefix("data: "))
+        assert name == f"event: {event['event']}"
+        events.append(event)
+    return events
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("failure", "message"),
+    [
+        (UpstreamServiceException("OpenRouter chat failed: try again"), "OpenRouter chat failed: try again"),
+        (RuntimeError("password=secret"), chat.CHAT_FAILED_MESSAGE),
+    ],
+)
+async def test_a_failure_mid_answer_ends_the_stream_with_an_error_event(
+    monkeypatch, failure, message
+) -> None:
+    class FailingChatService:
+        def __init__(self, db):
+            pass
+
+        async def stream(self, user_id, session_id, data):
+            yield "Half an ans"
+            raise failure
+
+    monkeypatch.setattr(chat, "ChatService", FakeChatService)
+    monkeypatch.setattr(chat, "StreamedChatService", FailingChatService)
+
+    response = await chat.ask_session(
+        uuid.uuid4(), ChatTurnRequest(question="What happened?"), SimpleNamespace(id=uuid.uuid4()), object()
+    )
+    events = await _events(response)
+
+    assert [event["event"] for event in events] == ["chat.started", "chat.delta", "chat.error"]
+    assert events[-1]["message"] == message
+
+
+@pytest.mark.asyncio
+async def test_asking_in_an_unknown_session_fails_before_the_stream_starts(monkeypatch) -> None:
+    class NoSession:
+        def __init__(self, db):
+            pass
+
+        async def get_session(self, user_id, session_id):
+            raise NotFoundException("Chat session not found")
+
+    monkeypatch.setattr(chat, "ChatService", NoSession)
+
+    with pytest.raises(NotFoundException):
+        await chat.ask_session(
+            uuid.uuid4(), ChatTurnRequest(question="What happened?"), SimpleNamespace(id=uuid.uuid4()), object()
+        )

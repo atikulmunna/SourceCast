@@ -1,7 +1,8 @@
 import json
+import logging
 import uuid
 
-from fastapi import APIRouter, status
+from fastapi import APIRouter, HTTPException, status
 from fastapi.responses import StreamingResponse
 
 from app.api.deps import CurrentUser, DBDep
@@ -17,7 +18,11 @@ from app.services import spend_tracker
 from app.services.chat_service import ChatService
 from app.services.streamed_chat_service import StreamedChatService
 
+logger = logging.getLogger(__name__)
+
 router = APIRouter(prefix="/chat", tags=["chat"])
+
+CHAT_FAILED_MESSAGE = "Something went wrong while answering. Please ask again."
 
 
 @router.get("/sessions", response_model=list[ChatSessionOut])
@@ -70,29 +75,32 @@ async def ask_session(
     current_user: CurrentUser,
     db: DBDep,
 ) -> StreamingResponse:
+    # Before the stream starts, so a missing or foreign session is a plain 404 or 403.
+    await ChatService(db).get_session(current_user.id, session_id)
+
+    def event(name: str, **fields) -> str:
+        return _sse(name, {"event": name, "session_id": str(session_id), **fields})
+
     async def event_generator():
-        yield _sse("chat.started", {"event": "chat.started", "session_id": str(session_id)})
-        # Inside the stream, which runs after this route function has returned.
-        with spend_tracker.track(f"chat user={current_user.id} session={session_id}"):
-            turn = await StreamedChatService(db).answer(current_user.id, session_id, data)
-        yield _sse(
-            "chat.delta",
-            {
-                "event": "chat.delta",
-                "session_id": str(session_id),
-                "content": turn.assistant_message.content,
-            },
-        )
-        yield _sse(
-            "chat.completed",
-            {
-                "event": "chat.completed",
-                "session_id": str(session_id),
-                "user_message": turn.user_message.model_dump(mode="json"),
-                "assistant_message": turn.assistant_message.model_dump(mode="json"),
-                "insufficient_evidence": turn.insufficient_evidence,
-            },
-        )
+        yield event("chat.started")
+        try:
+            # Inside the stream, which runs after this route function has returned.
+            with spend_tracker.track(f"chat user={current_user.id} session={session_id}"):
+                async for item in StreamedChatService(db).stream(current_user.id, session_id, data):
+                    if isinstance(item, str):
+                        yield event("chat.delta", content=item)
+                        continue
+                    yield event(
+                        "chat.completed",
+                        user_message=item.user_message.model_dump(mode="json"),
+                        assistant_message=item.assistant_message.model_dump(mode="json"),
+                        insufficient_evidence=item.insufficient_evidence,
+                    )
+        except Exception as exc:
+            # The response already started as a 200, so the error has to be an event.
+            logger.exception("Chat answer failed for session %s", session_id)
+            detail = exc.detail if isinstance(exc, HTTPException) else None
+            yield event("chat.error", message=detail or CHAT_FAILED_MESSAGE)
 
     return StreamingResponse(
         event_generator(),

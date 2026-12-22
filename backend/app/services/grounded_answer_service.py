@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import AsyncIterator
 
 from app.core.exceptions import UpstreamServiceException
 from app.schemas.qa import AskQuestionResponse, EvidenceHit
@@ -8,6 +9,7 @@ from app.services.llm_provider import AnswerProvider, get_answer_provider
 from app.services.prompt_service import INSUFFICIENT_MARKER, build_grounded_answer_messages
 from app.services.quote_service import attach_quotes, drop_unknown_citations, split_answer
 from app.services.retrieval_service import RetrievalService
+from app.services.visible_answer import VisibleAnswer
 
 NO_EVIDENCE_ANSWER = (
     "I could not find enough support for that in the selected sources. "
@@ -56,6 +58,17 @@ def finish_answer(raw: str, evidence: list[EvidenceHit]) -> str:
     return answer
 
 
+def _no_answer() -> AskQuestionResponse:
+    return AskQuestionResponse(answer=NO_EVIDENCE_ANSWER, evidence=[], insufficient_evidence=True)
+
+
+def _response(raw: str, evidence: list[EvidenceHit]) -> AskQuestionResponse:
+    if is_insufficient(raw):
+        # Evidence the model judged irrelevant is not shown as support.
+        return _no_answer()
+    return AskQuestionResponse(answer=finish_answer(raw, evidence), evidence=evidence)
+
+
 class GroundedAnswerService:
     def __init__(
         self,
@@ -74,6 +87,42 @@ class GroundedAnswerService:
         source_ids: list[uuid.UUID] | None = None,
         limit: int = 5,
     ) -> AskQuestionResponse:
+        evidence = await self._find_evidence(question, space_id, source_ids, limit)
+        if not evidence:
+            return _no_answer()
+        raw = await self.provider.generate(build_grounded_answer_messages(question, evidence))
+        return _response(raw, evidence)
+
+    async def stream(
+        self,
+        question: str,
+        *,
+        space_id: uuid.UUID | None = None,
+        source_ids: list[uuid.UUID] | None = None,
+        limit: int = 5,
+    ) -> AsyncIterator[str | AskQuestionResponse]:
+        """Yield the answer's text as it is written, then the finished response.
+
+        The response is what to keep: it has the evidence, and its answer has any
+        unknown citations removed.
+        """
+        evidence = await self._find_evidence(question, space_id, source_ids, limit)
+        if not evidence:
+            yield _no_answer()
+            return
+        visible = VisibleAnswer()
+        async for text in self.provider.stream(build_grounded_answer_messages(question, evidence)):
+            if delta := visible.feed(text):
+                yield delta
+        yield _response(visible.raw, evidence)
+
+    async def _find_evidence(
+        self,
+        question: str,
+        space_id: uuid.UUID | None,
+        source_ids: list[uuid.UUID] | None,
+        limit: int,
+    ) -> list[EvidenceHit]:
         hits = await self.retrieval.search(
             query_text=question,
             space_id=space_id,
@@ -81,7 +130,7 @@ class GroundedAnswerService:
             limit=limit,
             score_threshold=SCORE_THRESHOLD,
         )
-        evidence = [
+        return [
             EvidenceHit(
                 chunk_id=hit.chunk_id,
                 source_id=hit.source_id,
@@ -96,18 +145,3 @@ class GroundedAnswerService:
             )
             for hit in hits
         ]
-        if not evidence:
-            return AskQuestionResponse(
-                answer=NO_EVIDENCE_ANSWER,
-                evidence=[],
-                insufficient_evidence=True,
-            )
-
-        messages = build_grounded_answer_messages(question, evidence)
-        answer = await self.provider.generate(messages)
-        if is_insufficient(answer):
-            # Evidence the model judged irrelevant is not shown as support.
-            return AskQuestionResponse(
-                answer=NO_EVIDENCE_ANSWER, evidence=[], insufficient_evidence=True
-            )
-        return AskQuestionResponse(answer=finish_answer(answer, evidence), evidence=evidence)

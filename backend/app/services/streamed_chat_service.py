@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import AsyncIterator
 from dataclasses import dataclass
 
 from app.schemas.chat import ChatMessageCreate, ChatMessageOut, ChatTurnRequest, EvidenceCreate
+from app.schemas.qa import AskQuestionResponse
 from app.services.chat_service import ChatService
 from app.services.grounded_answer_service import GroundedAnswerService
 from app.services.quote_service import locate_quotes
@@ -21,24 +23,38 @@ class StreamedChatService:
         self.chat = ChatService(db)
         self.answer_service_factory = answer_service_factory
 
-    async def answer(
+    async def stream(
         self,
         user_id: uuid.UUID,
         session_id: uuid.UUID,
         data: ChatTurnRequest,
-    ) -> CompletedChatTurn:
+    ) -> AsyncIterator[str | CompletedChatTurn]:
+        """Yield the answer's text as it is written, then the saved turn.
+
+        The question is saved together with its answer, so a failed or abandoned
+        turn leaves no unanswered question behind and can simply be asked again.
+        """
         session = await self.chat.get_session(user_id, session_id)
-        user_message = await self.chat.add_message(
-            user_id,
-            session_id,
-            ChatMessageCreate(role="user", content=data.question),
-        )
-        response = await self.answer_service_factory(user_id=user_id).answer(
+        response: AskQuestionResponse | None = None
+        async for item in self.answer_service_factory(user_id=user_id).stream(
             data.question,
             space_id=session.space_id,
             source_ids=data.source_ids,
             limit=data.limit,
-        )
+        ):
+            if isinstance(item, str):
+                yield item
+            else:
+                response = item
+        yield await self._save(user_id, session_id, data.question, response)
+
+    async def _save(
+        self,
+        user_id: uuid.UUID,
+        session_id: uuid.UUID,
+        question: str,
+        response: AskQuestionResponse,
+    ) -> CompletedChatTurn:
         await locate_quotes(self.chat.db, user_id, response.evidence)
         evidence = [
             EvidenceCreate(
@@ -56,13 +72,14 @@ class StreamedChatService:
             )
             for item in response.evidence
         ]
-        assistant_message = await self.chat.add_message(
-            user_id,
-            session_id,
-            ChatMessageCreate(role="assistant", content=response.answer, evidence=evidence),
-        )
         return CompletedChatTurn(
-            user_message=user_message,
-            assistant_message=assistant_message,
+            user_message=await self.chat.add_message(
+                user_id, session_id, ChatMessageCreate(role="user", content=question)
+            ),
+            assistant_message=await self.chat.add_message(
+                user_id,
+                session_id,
+                ChatMessageCreate(role="assistant", content=response.answer, evidence=evidence),
+            ),
             insufficient_evidence=response.insufficient_evidence,
         )
