@@ -33,7 +33,7 @@ dev = [
     # The eval (backend/evals) ranks chunks with numpy.
     "numpy>=1.26.0",
     # Pinned so local runs and CI lint with the same rules. Bump deliberately.
-    "ruff==0.17.4",
+    "ruff==0.17.8",
 ]
 
 [build-system]
